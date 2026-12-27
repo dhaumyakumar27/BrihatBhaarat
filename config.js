@@ -6,8 +6,8 @@
 
 window.BB_CONFIG = {
   // 1. Supabase Dashboard → Project Settings → API
-  SUPABASE_URL: "",       // e.g. "https://xxxxxxxxxxxx.supabase.co"
-  SUPABASE_ANON_KEY: "",  // e.g. "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+  SUPABASE_URL: "https://pfaqsbfbnirgzbsqltig.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable__KC_gaWgJClAXhsdDsf5IA_eCm40JeP",
 
   // 2. Deployed Cloudflare Worker URL (no trailing slash)
   WORKER_URL: ""          // e.g. "https://brihatbhaarat-verifier.<your-subdomain>.workers.dev"
