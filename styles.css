@@ -59,10 +59,12 @@ body.theme-dark {
   --highlight-active-bg: #FF5522;
   --highlight-active-text: #FFFFFF;
 
-  --grid-line-color: rgba(255, 255, 255, 0.045);
+  --grid-line-color: rgba(39, 33, 33, 0.045);
 }
 
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -90,8 +92,13 @@ body.no-grid {
   background-image: none;
 }
 
-body.theme-dark .theme-sun-icon { display: none !important; }
-body.theme-dark .theme-moon-icon { display: block !important; }
+body.theme-dark .theme-sun-icon {
+  display: none !important;
+}
+
+body.theme-dark .theme-moon-icon {
+  display: block !important;
+}
 
 .font-mono {
   font-family: var(--font-mono);
@@ -164,35 +171,31 @@ body.theme-dark .top-nav {
   align-items: center;
   justify-content: center;
   background: transparent;
-  color: var(--text-primary);
-  border: 1px solid transparent;
+  color: var(--text-tertiary);
+  border: none;
   border-radius: 4px;
   cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
 }
 
-.icon-btn:hover {
-  border-color: var(--border-primary);
-  background: var(--bg-card);
+.icon-btn:hover,
+.icon-btn:active {
   color: var(--accent);
 }
 
 .icon-btn::after {
   content: attr(data-hover-tag);
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 4px);
   right: 0;
   font-family: var(--font-mono);
-  font-size: 0.65rem;
-  font-weight: 700;
+  font-size: 0.62rem;
+  font-weight: 600;
   white-space: nowrap;
-  padding: 2px 6px;
-  background: var(--text-primary);
-  color: var(--text-inverse);
-  border-radius: 2px;
+  padding: 2px 4px;
+  color: var(--accent);
+  background: transparent;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.12s ease;
 }
 
 .icon-btn:hover::after {
@@ -209,7 +212,6 @@ body.theme-dark .top-nav {
 
 .forum-section {
   background: var(--bg-card);
-  border: 1.5px solid var(--border-primary);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -220,8 +222,8 @@ body.theme-dark .top-nav {
   justify-content: space-between;
   gap: 12px;
   padding: 14px 18px;
-  border-bottom: 1.5px solid var(--border-primary);
-  background: var(--bg-surface-subtle);
+  border-bottom: 1px solid var(--border-faint);
+  background: transparent;
 }
 
 .forum-header-meta {
@@ -380,27 +382,30 @@ body.theme-dark .top-nav {
   font-weight: 700;
   color: var(--text-tertiary);
   background: transparent;
-  border: 1px solid var(--border-faint);
+  border: none;
   border-radius: 2px;
   cursor: pointer;
   flex-shrink: 0;
 }
 
-.comment-toggle:hover {
-  border-color: var(--accent);
+.comment-toggle:hover,
+.comment-toggle:active {
   color: var(--accent);
 }
 
 .comment-tag {
   font-size: 0.64rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  padding: 1px 6px;
-  border: 1px solid var(--accent);
+  padding: 0;
+  border: none;
+  color: var(--text-tertiary);
+  background: transparent;
+}
+
+.comment-tag:hover {
   color: var(--accent);
-  background: var(--accent-subtle);
-  border-radius: 2px;
 }
 
 .comment-author {
@@ -494,14 +499,14 @@ body.theme-dark .top-nav {
   background: var(--border-faint);
 }
 
-.comment-node.is-collapsed > .comment-body,
-.comment-node.is-collapsed > .comment-actions,
-.comment-node.is-collapsed > .comment-children,
-.comment-node.is-collapsed > .reply-composer {
+.comment-node.is-collapsed>.comment-body,
+.comment-node.is-collapsed>.comment-actions,
+.comment-node.is-collapsed>.comment-children,
+.comment-node.is-collapsed>.reply-composer {
   display: none;
 }
 
-.comment-node.is-collapsed > .comment-title {
+.comment-node.is-collapsed>.comment-title {
   color: var(--text-tertiary);
   font-weight: 500;
 }
@@ -571,16 +576,15 @@ body.theme-dark .top-nav {
   align-items: center;
   justify-content: center;
   background: transparent;
-  border: 1px solid var(--border-faint);
+  border: none;
   border-radius: 2px;
-  color: var(--text-primary);
+  color: var(--text-tertiary);
   font-size: 0.7rem;
   cursor: pointer;
 }
 
 .search-nav-btn:hover,
 .search-close-btn:hover {
-  border-color: var(--accent);
   color: var(--accent);
 }
 
@@ -606,6 +610,7 @@ mark.search-hl.is-active {
     left: 12px;
     right: 12px;
   }
+
   .universal-search-input {
     width: 100%;
     min-width: 0;

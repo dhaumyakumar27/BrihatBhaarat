@@ -4,8 +4,8 @@
 
 ## Snapshot (2026-12-27)
 - **Project:** BrihatBhaarat (Company A — free, open-source founder knowledge & discussion platform for India).
-- **Theme:** Minimal IndexIndia theme (`#F6F6F7`/`#FFFFFF` light, `#0C0D10`/`#14161C` dark, `#FF3B00` orange accent, blueprint grid toggle, top bar, floating `Ctrl+/` universal search).
+- **Theme:** Minimal greyscale (`#F6F6F7`/`#FFFFFF` light, `#0C0D10`/`#14161C` dark) with minimal `#FF3B00` orange accent on primary buttons & hover/tap highlights only.
+- **UI Cleanup (latest):** Removed unnecessary black button borders (search, grid, dark mode, search nav, collapse toggles), removed orange boxes around tags (`.comment-tag`), stripped heavy hover-tag pill boxes (now clean minimal hover labels), softened forum container borders for a snappy feel.
 - **Forum:** Reddit-like collapsible directory-tree comment forum (vertical guide lines, nested replies, upvote, delete, topic tag).
 - **Stack:** Pure static HTML/CSS/JS + `localStorage` only. No Razorpay, Cloudflare, or Supabase yet.
-- **Files:** `index.html`, `styles.css`, `script.js`, `.gitignore`, `BrihatBhaaratContext.md`.
-- **Git:** Local repo initialized in `BrihatBhaarat/`. Create a **private** GitHub repo named `BrihatBhaarat` and add remote `origin` to push.
+- **Git:** Committed locally on `main`. **No remote `origin` is configured yet** — please share the private GitHub repo URL (or run `git remote add origin <URL> && git push -u origin main`) so future commits can auto-push.
