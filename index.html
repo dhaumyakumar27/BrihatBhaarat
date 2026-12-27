@@ -5,9 +5,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-  <title>BrihatBhaarat — Open Founder Knowledge Forum</title>
+  <title>BrihatBhaarat — Open Founder Knowledge Engine</title>
   <meta name="description"
-    content="Free, open-source founder knowledge and discussion forum for India (business, law, compliance, entity genesis).">
+    content="Free, open-source founder knowledge engine and discussion forum for India (business, law, compliance, entity genesis).">
   <link rel="stylesheet" href="styles.css">
 </head>
 
@@ -16,12 +16,19 @@
   <!-- ================= TOP NAVIGATION BAR ================= -->
   <header class="top-nav" id="top-nav">
     <div class="nav-shell">
-      <a href="index.html" class="brand-lockup font-mono" aria-label="BrihatBhaarat Home">
+      <a href="#/" class="brand-lockup font-mono" aria-label="BrihatBhaarat Home">
         <span class="brand-accent-dot"></span>
         <span class="brand-title">BrihatBhaarat</span>
       </a>
 
+      <nav class="nav-links font-mono" aria-label="Primary">
+        <a href="#/" class="nav-link" data-nav="feed">Feed</a>
+        <a href="#/publish" class="nav-link" data-nav="publish">+ Publish</a>
+      </nav>
+
       <div class="nav-actions">
+        <button type="button" class="nav-auth-btn font-mono" id="btn-auth" data-hover-tag="[ACCOUNT]">Sign in</button>
+
         <button type="button" class="icon-btn" id="btn-open-search" aria-label="Universal Search (Ctrl + /)"
           data-hover-tag="[SEARCH · Ctrl+/]">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
@@ -60,37 +67,26 @@
 
   <!-- ================= MAIN PAGE SHELL ================= -->
   <main class="app-main" id="app-main">
-    <section class="forum-section" id="forum-section" aria-label="Directory Tree Comment Forum">
-      <div class="forum-header">
-        <div class="forum-header-meta font-mono">
-          <span class="forum-kicker">OPEN KNOWLEDGE TREE</span>
-          <span class="forum-stats" id="forum-stats">0 threads · 0 comments</span>
-        </div>
-        <button type="button" class="new-thread-btn font-mono" id="btn-new-thread">+ New Thread</button>
-      </div>
-
-      <!-- New Root Thread Composer -->
-      <form class="composer-card" id="root-composer" hidden>
-        <div class="composer-row">
-          <input type="text" id="root-author" class="composer-input font-mono" placeholder="handle (optional)"
-            maxlength="32">
-          <input type="text" id="root-tag" class="composer-input font-mono" placeholder="tag (e.g. ENTITY, GST, LAW)"
-            maxlength="24">
-        </div>
-        <input type="text" id="root-title" class="composer-input composer-title"
-          placeholder="Thread title or core question..." required maxlength="160">
-        <textarea id="root-body" class="composer-textarea" rows="3" placeholder="Write details, citations, or notes..."
-          required maxlength="2000"></textarea>
-        <div class="composer-actions">
-          <button type="button" class="btn-outline font-mono" id="btn-cancel-root">Cancel</button>
-          <button type="submit" class="btn-accent font-mono">Post Thread</button>
-        </div>
-      </form>
-
-      <!-- Directory Tree Thread List -->
-      <div class="tree-forum" id="tree-forum"></div>
-    </section>
+    <div id="view-root"></div>
   </main>
+
+  <!-- ================= AUTH MODAL (OPTIONAL CONTRIBUTOR CREDIT) ================= -->
+  <div class="modal-backdrop" id="auth-modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+      <div class="modal-head">
+        <span class="font-mono modal-kicker" id="auth-modal-title">CONTRIBUTOR SIGN IN</span>
+        <button type="button" class="search-close-btn" id="btn-auth-close" aria-label="Close">&times;</button>
+      </div>
+      <p class="modal-desc">Optional. Anyone can read, publish, or comment as a guest. Sign in to claim verified credit and build your public contributor dashboard.</p>
+      <div id="auth-status-msg" class="modal-msg font-mono" hidden></div>
+      <form id="auth-email-form" class="composer-card modal-form">
+        <input type="email" id="auth-email-input" class="composer-input font-mono" placeholder="you@domain.com" required>
+        <button type="submit" class="btn-accent font-mono">Send Magic Link / OTP</button>
+      </form>
+      <div class="modal-divider font-mono">or</div>
+      <button type="button" class="btn-outline font-mono modal-full-btn" id="btn-auth-google">Continue with Google</button>
+    </div>
+  </div>
 
   <!-- ================= FLOATING UNIVERSAL SEARCH BAR ================= -->
   <div class="universal-search-bar" id="universal-search-bar" hidden>
@@ -100,7 +96,7 @@
       <path d="m21 21-4.3-4.3"></path>
     </svg>
     <input type="text" id="universal-search-input" class="universal-search-input font-mono"
-      placeholder="Search threads, comments, tags..." autocomplete="off">
+      placeholder="Search guides, comments, tags..." autocomplete="off">
     <span class="search-match-counter font-mono" id="search-match-counter">0 matches</span>
     <button type="button" class="search-nav-btn font-mono" id="search-btn-prev"
       title="Previous Match (Shift+Enter)">&#9650;</button>
@@ -109,6 +105,11 @@
     <button type="button" class="search-close-btn" id="search-btn-close" title="Close (Esc)">&times;</button>
   </div>
 
+  <!-- Public config (no secrets) -->
+  <script src="config.js"></script>
+  <!-- Optional CDN helpers (gracefully degrades if offline) -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="script.js"></script>
 </body>
 

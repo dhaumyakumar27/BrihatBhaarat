@@ -1,69 +1,140 @@
 /* ==========================================================================
-   BRIHATBHAARAT — BASIC CLIENT-SIDE FORUM & CONTROLS (No backend deps)
-   Storage: localStorage only (no Razorpay / Cloudflare / Supabase)
+   BRIHATBHAARAT — CORE FRONTEND (4 Views + Directory Tree + Hybrid JSON/MD)
+   Connects to Supabase + Cloudflare Worker when configured in config.js.
+   Automatically runs in localStorage mode when config.js is blank.
    ========================================================================== */
 
 (() => {
-  const STORAGE_KEY_THREADS = "bb_threads_v1";
-  const STORAGE_KEY_THEME = "bb_theme_v1";
-  const STORAGE_KEY_GRID = "bb_grid_v1";
+  const CFG = window.BB_CONFIG || {};
+  const HAS_SUPABASE = Boolean(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY && window.supabase);
+  const HAS_WORKER = Boolean(CFG.WORKER_URL);
 
-  const SEED_THREADS = [
+  const sb = HAS_SUPABASE
+    ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY)
+    : null;
+
+  const LS = {
+    GUIDES: "bb_guides_v2",
+    COMMENTS: "bb_comments_v2",
+    PROFILES: "bb_profiles_v2",
+    THEME: "bb_theme_v1",
+    GRID: "bb_grid_v1"
+  };
+
+  // ---- Seed Data (used only in local mode when Supabase is not yet connected) ----
+  const SEED_PROFILES = [
     {
-      id: "t-1",
-      title: "Entity Genesis: Sole Proprietorship vs LLP vs Pvt Ltd for early founders",
-      body: "Starting thread to collect practical trade-offs, compliance cost, and upgrade paths across Indian legal entities.",
-      author: "founder",
-      tag: "ENTITY",
-      createdAt: "2026-12-27T14:00:00+05:30",
-      votes: 3,
-      upvoted: false,
-      collapsed: false,
-      replies: [
-        {
-          id: "c-101",
-          body: "Sole proprietorship works for validation and zero MCA overhead. Upgrade to Pvt Ltd once external capital or ESOPs are needed.",
-          author: "mentor",
-          createdAt: "2026-12-27T14:02:00+05:30",
-          votes: 2,
-          upvoted: false,
-          collapsed: false,
-          replies: [
-            {
-              id: "c-102",
-              body: "Good point — we should document the exact trigger checklist for upgrading from proprietorship to Pvt Ltd.",
-              author: "founder",
-              createdAt: "2026-12-27T14:04:00+05:30",
-              votes: 1,
-              upvoted: false,
-              collapsed: false,
-              replies: []
-            }
-          ]
-        }
-      ]
-    },
-    {
-      id: "t-2",
-      title: "Welcome to BrihatBhaarat Open Knowledge Tree",
-      body: "Click [-] to collapse any branch, reply directly inside a thread, or press Ctrl+/ to search across all discussions.",
-      author: "admin",
-      tag: "META",
-      createdAt: "2026-12-27T13:55:00+05:30",
-      votes: 1,
-      upvoted: false,
-      collapsed: false,
-      replies: []
+      id: "p-seed-1",
+      username: "arjun_ca",
+      full_name: "Arjun Mehta",
+      profession: "CA",
+      experience_years: 8,
+      bio: "Chartered Accountant focused on startup entity genesis, GST compliance, and statutory audits across Gujarat & Maharashtra.",
+      external_link: "",
+      is_verified: true
     }
   ];
 
-  // ---- State ----
-  let threads = loadThreads();
-  let activeReplyId = null;
+  const SEED_GUIDES = [
+    {
+      id: "g-1",
+      slug: "entity-genesis-proprietorship-llp-pvt-ltd",
+      title: "Entity Genesis: Sole Proprietorship vs LLP vs Pvt Ltd in India",
+      author_id: "p-seed-1",
+      guest_name: null,
+      category_tags: ["ENTITY", "COMPLIANCE"],
+      body_md: `## Quick Comparison\n\n| Feature | Sole Proprietorship | LLP | Private Limited |\n| --- | --- | --- | --- |\n| **Governing Act** | None (local registrations) | **LLP Act, 2008** | **Companies Act, 2013** |\n| **Liability** | Unlimited | Limited | Limited |\n| **External Equity / ESOPs** | Not possible | Very hard | Standard |\n| **Annual MCA Compliance** | Minimal | Low–Medium | Medium–High |\n\n## Recommended Upgrade Path\n- Start as **Sole Proprietorship** to validate revenue with near-zero fixed overhead.\n- Upgrade to **Private Limited** once raising external capital, granting ESOPs, or signing enterprise contracts requiring limited liability.\n- Consider **LLP** for bootstrapped services/consulting where no VC equity is planned.`,
+      structured_meta: {
+        summary_tldr: "Trade-offs, governing acts, and upgrade triggers across Sole Proprietorship, LLP, and Private Limited companies.",
+        entity_tags: ["Sole Proprietorship", "LLP", "Pvt Ltd"],
+        state_tags: ["Pan-India"],
+        law_references: ["Companies Act, 2013", "LLP Act, 2008"],
+        checklist_steps: [
+          "Check if external equity or ESOPs are needed in the next 18 months",
+          "Register Udyam/GST if crossing statutory thresholds",
+          "Evaluate annual audit & MCA filing overhead before incorporation"
+        ],
+        credibility_flags: [],
+        information_density_score: 91
+      },
+      ai_score: 91,
+      status: "verified",
+      upvotes: 14,
+      created_at: "2026-12-27T14:00:00+05:30"
+    },
+    {
+      id: "g-2",
+      slug: "gst-registration-thresholds-services-vs-goods",
+      title: "GST Registration Thresholds: Services vs Goods (Quick Reference)",
+      author_id: null,
+      guest_name: "Anonymous CS, Ahmedabad",
+      category_tags: ["TAX", "STATE", "COMPLIANCE"],
+      body_md: `## Core Thresholds (**CGST Act, 2017 — Sec. 22**)\n- **Services:** ₹20 lakh aggregate turnover (₹10 lakh in specified special-category states).\n- **Goods:** ₹40 lakh in most states (₹20 lakh in certain states).\n\n## Mandatory Registration Regardless of Turnover (**Sec. 24**)\n- Inter-state taxable supply of goods (note exemptions for certain services).\n- E-commerce operators & suppliers selling through TCS-collecting portals (subject to notified exemptions).\n- Casual taxable persons & non-resident taxable persons.`,
+      structured_meta: {
+        summary_tldr: "Section 22 turnover thresholds and Section 24 mandatory GST triggers for Indian founders.",
+        entity_tags: ["Sole Proprietorship", "LLP", "Pvt Ltd"],
+        state_tags: ["Pan-India", "Gujarat"],
+        law_references: ["CGST Act, 2017 Sec. 22", "CGST Act, 2017 Sec. 24"],
+        checklist_steps: [
+          "Calculate aggregate turnover on PAN basis across all states",
+          "Verify if inter-state goods supply or e-commerce triggers Sec. 24",
+          "Apply via REG-01 before crossing threshold"
+        ],
+        credibility_flags: ["Confirm latest state-specific notification for special-category limits before filing."],
+        information_density_score: 84
+      },
+      ai_score: 84,
+      status: "verified",
+      upvotes: 9,
+      created_at: "2026-12-27T13:30:00+05:30"
+    }
+  ];
+
+  const SEED_COMMENTS = [
+    {
+      id: "c-101",
+      guide_id: "g-1",
+      parent_id: null,
+      author_id: "p-seed-1",
+      guest_name: null,
+      body: "Always factor in statutory audit + ROC filing fees (~₹15k–₹30k/yr baseline) before incorporating a Pvt Ltd just for optics.",
+      upvotes: 5,
+      created_at: "2026-12-27T14:05:00+05:30"
+    },
+    {
+      id: "c-102",
+      guide_id: "g-1",
+      parent_id: "c-101",
+      author_id: null,
+      guest_name: "founder_gj",
+      body: "Agreed. We should add a section on exact triggers for switching from Proprietorship to Pvt Ltd when taking first angel cheque.",
+      upvotes: 2,
+      created_at: "2026-12-27T14:09:00+05:30"
+    }
+  ];
+
+  // ---- App State ----
+  let currentUser = null;
+  let currentProfile = null;
+  let activeFilter = "ALL";
+  let guides = [];
+  let profilesById = {};
+  let collapsedIds = new Set();
+  let activeReplyParentId = null;
+  let previewDraft = null;
   let searchMatches = [];
   let searchIndex = -1;
 
-  // ---- Elements ----
+  // ---- DOM Refs ----
+  const viewRoot = document.getElementById("view-root");
+  const btnAuth = document.getElementById("btn-auth");
+  const authModal = document.getElementById("auth-modal");
+  const btnAuthClose = document.getElementById("btn-auth-close");
+  const authEmailForm = document.getElementById("auth-email-form");
+  const authEmailInput = document.getElementById("auth-email-input");
+  const authGoogleBtn = document.getElementById("btn-auth-google");
+  const authStatusMsg = document.getElementById("auth-status-msg");
+
   const btnSearch = document.getElementById("btn-open-search");
   const btnGrid = document.getElementById("btn-toggle-grid");
   const btnTheme = document.getElementById("btn-toggle-theme");
@@ -74,398 +145,927 @@
   const searchNext = document.getElementById("search-btn-next");
   const searchClose = document.getElementById("search-btn-close");
 
-  const btnNewThread = document.getElementById("btn-new-thread");
-  const rootComposer = document.getElementById("root-composer");
-  const btnCancelRoot = document.getElementById("btn-cancel-root");
-  const treeForum = document.getElementById("tree-forum");
-  const forumStats = document.getElementById("forum-stats");
-
-  // ---- Storage helpers ----
-  function loadThreads() {
+  // ---- Local Helpers ----
+  const lsGet = (k, fallback) => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY_THREADS);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (_) {}
-    return structuredClone(SEED_THREADS);
+      const v = localStorage.getItem(k);
+      return v ? JSON.parse(v) : structuredClone(fallback);
+    } catch { return structuredClone(fallback); }
+  };
+  const lsSet = (k, v) => {
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
+  };
+  const uid = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const slugify = (s) =>
+    s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64) +
+    "-" + Math.random().toString(36).slice(2, 6);
+  const esc = (s) =>
+    String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  function renderMarkdown(md) {
+    if (window.marked && typeof window.marked.parse === "function") {
+      try {
+        return window.marked.parse(String(md || ""), { breaks: true });
+      } catch {}
+    }
+    return `<pre>${esc(md || "")}</pre>`;
   }
 
-  function saveThreads() {
+  function readingTime(md) {
+    const words = String(md || "").trim().split(/\s+/).filter(Boolean).length;
+    return `${Math.max(1, Math.round(words / 200))} min`;
+  }
+
+  function formatTime(iso) {
     try {
-      localStorage.setItem(STORAGE_KEY_THREADS, JSON.stringify(threads));
-    } catch (_) {}
+      const d = new Date(iso);
+      return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+    } catch { return ""; }
+  }
+
+  function authorLabel(authorId, guestName) {
+    const p = authorId ? profilesById[authorId] : null;
+    if (p) {
+      const bits = [`@${p.username}`];
+      if (p.profession) bits.push(p.profession + (p.experience_years ? `, ${p.experience_years} yrs` : ""));
+      return { text: bits.join(" · "), href: `#/u/${encodeURIComponent(p.username)}` };
+    }
+    return { text: guestName || "Guest", href: null };
   }
 
   // ---- Theme & Grid ----
   function applyTheme(theme) {
     document.body.classList.toggle("theme-dark", theme === "dark");
     document.body.classList.toggle("theme-light", theme !== "dark");
-    localStorage.setItem(STORAGE_KEY_THEME, theme);
+    localStorage.setItem(LS.THEME, theme);
   }
-
   function applyGrid(enabled) {
     document.body.classList.toggle("no-grid", !enabled);
-    localStorage.setItem(STORAGE_KEY_GRID, enabled ? "on" : "off");
+    localStorage.setItem(LS.GRID, enabled ? "on" : "off");
+  }
+  applyTheme(localStorage.getItem(LS.THEME) || "light");
+  applyGrid((localStorage.getItem(LS.GRID) || "on") === "on");
+
+  btnTheme.addEventListener("click", () => applyTheme(document.body.classList.contains("theme-dark") ? "light" : "dark"));
+  btnGrid.addEventListener("click", () => applyGrid(document.body.classList.contains("no-grid")));
+
+  // ---- Auth ----
+  function updateAuthUI() {
+    if (currentUser && currentProfile) {
+      btnAuth.textContent = `@${currentProfile.username}`;
+      btnAuth.onclick = () => { location.hash = `#/u/${encodeURIComponent(currentProfile.username)}`; };
+    } else if (currentUser) {
+      btnAuth.textContent = "Account";
+      btnAuth.onclick = () => openAuthModal();
+    } else {
+      btnAuth.textContent = "Sign in";
+      btnAuth.onclick = () => openAuthModal();
+    }
   }
 
-  applyTheme(localStorage.getItem(STORAGE_KEY_THEME) || "light");
-  applyGrid((localStorage.getItem(STORAGE_KEY_GRID) || "on") === "on");
+  function openAuthModal() {
+    authStatusMsg.hidden = true;
+    authModal.hidden = false;
+    if (!HAS_SUPABASE) {
+      authStatusMsg.hidden = false;
+      authStatusMsg.textContent = "Local mode active. Add SUPABASE_URL + ANON_KEY in config.js to enable real sign-in.";
+    }
+  }
 
-  btnTheme.addEventListener("click", () => {
-    const next = document.body.classList.contains("theme-dark") ? "light" : "dark";
-    applyTheme(next);
+  btnAuthClose.addEventListener("click", () => { authModal.hidden = true; });
+  authModal.addEventListener("click", (e) => { if (e.target === authModal) authModal.hidden = true; });
+
+  authEmailForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!HAS_SUPABASE) return;
+    const email = authEmailInput.value.trim();
+    const { error } = await sb.auth.signInWithOtp({
+      email,
+      options: { emailRedirectTo: window.location.origin + window.location.pathname }
+    });
+    authStatusMsg.hidden = false;
+    authStatusMsg.textContent = error ? error.message : "Magic link sent. Check your inbox.";
   });
 
-  btnGrid.addEventListener("click", () => {
-    const next = document.body.classList.contains("no-grid");
-    applyGrid(next);
+  authGoogleBtn.addEventListener("click", async () => {
+    if (!HAS_SUPABASE) {
+      authStatusMsg.hidden = false;
+      authStatusMsg.textContent = "Configure Supabase + Google OAuth first (see SETUP.md).";
+      return;
+    }
+    const { error } = await sb.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: window.location.origin + window.location.pathname }
+    });
+    if (error) {
+      authStatusMsg.hidden = false;
+      authStatusMsg.textContent = error.message;
+    }
   });
 
-  // ---- Tree helpers ----
-  function countNodes(list) {
-    let total = 0;
-    for (const node of list) {
-      total += 1 + countNodes(node.replies || []);
+  async function initAuth() {
+    if (!HAS_SUPABASE) { updateAuthUI(); return; }
+    const { data } = await sb.auth.getSession();
+    currentUser = data?.session?.user || null;
+    if (currentUser) {
+      const { data: prof } = await sb.from("profiles").select("*").eq("id", currentUser.id).single();
+      currentProfile = prof || null;
+      if (currentProfile) profilesById[currentProfile.id] = currentProfile;
     }
-    return total;
+    sb.auth.onAuthStateChange(async (_evt, session) => {
+      currentUser = session?.user || null;
+      if (currentUser) {
+        const { data: prof } = await sb.from("profiles").select("*").eq("id", currentUser.id).single();
+        currentProfile = prof || null;
+        if (currentProfile) profilesById[currentProfile.id] = currentProfile;
+      } else {
+        currentProfile = null;
+      }
+      updateAuthUI();
+    });
+    updateAuthUI();
   }
 
-  function findNode(list, id) {
-    for (let i = 0; i < list.length; i++) {
-      if (list[i].id === id) return { list, index: i, node: list[i] };
-      const found = findNode(list[i].replies || [], id);
-      if (found) return found;
+  // ---- Data Layer (Supabase or localStorage fallback) ----
+  async function loadGuidesAndProfiles() {
+    if (HAS_SUPABASE) {
+      const [{ data: gData }, { data: pData }] = await Promise.all([
+        sb.from("guides").select("*").order("created_at", { ascending: false }),
+        sb.from("profiles").select("*")
+      ]);
+      guides = gData || [];
+      profilesById = {};
+      (pData || []).forEach((p) => { profilesById[p.id] = p; });
+      return;
     }
-    return null;
+    guides = lsGet(LS.GUIDES, SEED_GUIDES);
+    const localProfiles = lsGet(LS.PROFILES, SEED_PROFILES);
+    profilesById = {};
+    localProfiles.forEach((p) => { profilesById[p.id] = p; });
   }
 
-  function formatTime(iso) {
-    try {
-      const d = new Date(iso);
-      return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) +
-        " · " +
-        d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false });
-    } catch (_) {
-      return "";
+  async function loadCommentsForGuide(guideId) {
+    if (HAS_SUPABASE) {
+      const { data } = await sb.from("comments").select("*").eq("guide_id", guideId).order("created_at", { ascending: true });
+      return data || [];
     }
+    return lsGet(LS.COMMENTS, SEED_COMMENTS).filter((c) => c.guide_id === guideId);
   }
 
-  function uid() {
-    return "n-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+  async function insertComment(payload) {
+    if (HAS_SUPABASE) {
+      const { data, error } = await sb.from("comments").insert(payload).select("*").single();
+      if (error) throw error;
+      return data;
+    }
+    const all = lsGet(LS.COMMENTS, SEED_COMMENTS);
+    const item = { ...payload, id: uid("c"), upvotes: 0, created_at: new Date().toISOString() };
+    all.push(item);
+    lsSet(LS.COMMENTS, all);
+    return item;
   }
 
-  // ---- Render ----
-  function renderForum() {
-    const totalAll = countNodes(threads);
-    const totalReplies = Math.max(0, totalAll - threads.length);
-    forumStats.textContent = `${threads.length} thread${threads.length === 1 ? "" : "s"} · ${totalReplies} repl${totalReplies === 1 ? "y" : "ies"}`;
+  async function upvoteComment(id) {
+    if (HAS_SUPABASE) {
+      await sb.rpc("increment_comment_upvote", { target_id: id });
+      return;
+    }
+    const all = lsGet(LS.COMMENTS, SEED_COMMENTS);
+    const c = all.find((x) => x.id === id);
+    if (c) { c.upvotes = (c.upvotes || 0) + 1; lsSet(LS.COMMENTS, all); }
+  }
 
-    treeForum.innerHTML = "";
-    if (threads.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "tree-empty font-mono";
-      empty.textContent = "No threads yet. Click [+ New Thread] to start the tree.";
-      treeForum.appendChild(empty);
+  async function upvoteGuide(id) {
+    if (HAS_SUPABASE) {
+      const { data } = await sb.rpc("increment_guide_upvote", { target_id: id });
+      const g = guides.find((x) => x.id === id);
+      if (g && typeof data === "number") g.upvotes = data;
+      return;
+    }
+    const all = lsGet(LS.GUIDES, SEED_GUIDES);
+    const g = all.find((x) => x.id === id);
+    if (g) { g.upvotes = (g.upvotes || 0) + 1; lsSet(LS.GUIDES, all); }
+    const gMem = guides.find((x) => x.id === id);
+    if (gMem) gMem.upvotes = (gMem.upvotes || 0) + 1;
+  }
+
+  async function publishGuide(record) {
+    if (HAS_SUPABASE) {
+      const { data, error } = await sb.from("guides").insert(record).select("*").single();
+      if (error) throw error;
+      guides.unshift(data);
+      return data;
+    }
+    const all = lsGet(LS.GUIDES, SEED_GUIDES);
+    const item = { ...record, id: uid("g"), upvotes: 0, created_at: new Date().toISOString() };
+    all.unshift(item);
+    lsSet(LS.GUIDES, all);
+    guides = all;
+    return item;
+  }
+
+  // ---- AI Verifier & Compressor (Cloudflare Worker or local preview fallback) ----
+  async function runVerifyAndCompress(title, rawText) {
+    if (HAS_WORKER) {
+      const res = await fetch(`${CFG.WORKER_URL.replace(/\/$/, "")}/api/verify-and-compress`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, raw_text: rawText })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Worker error");
+      return data;
+    }
+
+    // Local preview formatter (when WORKER_URL is not configured yet)
+    const lines = rawText.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+    const bullets = lines.slice(0, 6).map((l) => `- ${l}`).join("\n");
+    return {
+      title,
+      summary_tldr: lines[0]?.slice(0, 140) || title,
+      body_md: `## Summary\n\n${bullets}\n\n> *Local preview mode — deploy Cloudflare Worker & set WORKER_URL in config.js for live Gemini verification.*`,
+      entity_tags: [],
+      state_tags: ["Pan-India"],
+      category_tags: ["ENTITY"],
+      law_references: [],
+      checklist_steps: lines.slice(0, 3).map((l) => l.slice(0, 100)),
+      credibility_flags: ["Not AI-verified yet (WORKER_URL blank in config.js)."],
+      information_density_score: 50,
+      recommended_status: "needs_review",
+      model_used: "local-preview"
+    };
+  }
+
+  // ---- Router ----
+  function updateActiveNav(name) {
+    document.querySelectorAll(".nav-link").forEach((el) => {
+      el.classList.toggle("is-active", el.dataset.nav === name);
+    });
+  }
+
+  async function route() {
+    clearHighlights();
+    const hash = (location.hash || "#/").replace(/^#/, "");
+    await loadGuidesAndProfiles();
+
+    if (hash === "/publish") {
+      updateActiveNav("publish");
+      renderPublishView();
+      return;
+    }
+    if (hash.startsWith("/guide/")) {
+      updateActiveNav("feed");
+      const slug = decodeURIComponent(hash.slice(7));
+      await renderGuideView(slug);
+      return;
+    }
+    if (hash.startsWith("/u/")) {
+      updateActiveNav("");
+      const username = decodeURIComponent(hash.slice(3));
+      await renderProfileView(username);
+      return;
+    }
+    updateActiveNav("feed");
+    renderFeedView();
+  }
+
+  // ---- VIEW 1: KNOWLEDGE FEED ----
+  function renderFeedView() {
+    const filters = ["ALL", "ENTITY", "STATE", "COMPLIANCE", "TAX", "LAW"];
+    const filtered = activeFilter === "ALL"
+      ? guides
+      : guides.filter((g) => (g.category_tags || []).map((t) => t.toUpperCase()).includes(activeFilter));
+
+    const modeText = HAS_SUPABASE ? "LIVE · SUPABASE" : "LOCAL MODE · SEE SETUP.md";
+
+    viewRoot.innerHTML = `
+      <section class="surface-panel">
+        <div class="panel-header">
+          <div class="panel-meta font-mono">
+            <span class="panel-kicker">KNOWLEDGE FEED</span>
+            <span class="panel-stats">${filtered.length} guide${filtered.length === 1 ? "" : "s"}</span>
+          </div>
+          <a href="#/publish" class="btn-accent font-mono">+ Publish Guide</a>
+        </div>
+        <div class="filter-bar">
+          ${filters.map((f) => `<button type="button" class="filter-pill ${activeFilter === f ? "is-active" : ""}" data-filter="${f}">${f}</button>`).join("")}
+          <span class="mode-badge">${modeText}</span>
+        </div>
+        <div class="guide-list" id="guide-list">
+          ${filtered.length === 0 ? `<div class="tree-empty font-mono">No guides under ${esc(activeFilter)} yet.</div>` : filtered.map((g) => {
+            const auth = authorLabel(g.author_id, g.guest_name);
+            const meta = g.structured_meta || {};
+            const tags = (g.category_tags || []).slice(0, 3).join(" · ");
+            return `
+              <a class="guide-row searchable-block" href="#/guide/${encodeURIComponent(g.slug)}">
+                <div class="guide-row-top">
+                  <span class="verified-dot ${g.status === "verified" ? "" : "is-review"}" title="${g.status}"></span>
+                  <span>${g.status === "verified" ? "VERIFIED" : "NEEDS REVIEW"}</span>
+                  ${tags ? `<span>· ${esc(tags)}</span>` : ""}
+                  <span>· density ${g.ai_score || 0}/100</span>
+                </div>
+                <h2 class="guide-row-title searchable">${esc(g.title)}</h2>
+                ${meta.summary_tldr ? `<p class="guide-row-summary searchable">${esc(meta.summary_tldr)}</p>` : ""}
+                <div class="guide-row-meta">
+                  <span>${auth.text}</span>
+                  <span>· ${readingTime(g.body_md)}</span>
+                  <span>· ▲ ${g.upvotes || 0}</span>
+                  <span>· ${formatTime(g.created_at)}</span>
+                </div>
+              </a>
+            `;
+          }).join("")}
+        </div>
+      </section>
+    `;
+
+    viewRoot.querySelectorAll(".filter-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeFilter = btn.dataset.filter;
+        renderFeedView();
+      });
+    });
+  }
+
+  // ---- VIEW 2: GUIDE + DIRECTORY TREE FORUM ----
+  async function renderGuideView(slug) {
+    const guide = guides.find((g) => g.slug === slug);
+    if (!guide) {
+      viewRoot.innerHTML = `<section class="surface-panel"><div class="tree-empty font-mono">Guide not found. <a href="#/" style="color:var(--accent)">← Back to feed</a></div></section>`;
       return;
     }
 
-    for (const thread of threads) {
-      const wrapper = document.createElement("article");
-      wrapper.className = "thread-root";
-      wrapper.appendChild(renderNode(thread, true));
-      treeForum.appendChild(wrapper);
-    }
+    const meta = guide.structured_meta || {};
+    const auth = authorLabel(guide.author_id, guide.guest_name);
+    const comments = await loadCommentsForGuide(guide.id);
 
-    if (!searchBar.hidden && searchInput.value.trim()) {
-      runSearch(searchInput.value.trim(), false);
-    }
-  }
+    const jsonEnvelope = {
+      title: guide.title,
+      slug: guide.slug,
+      status: guide.status,
+      ai_score: guide.ai_score,
+      category_tags: guide.category_tags,
+      ...meta
+    };
 
-  function renderNode(node, isRoot) {
-    const el = document.createElement("div");
-    el.className = "comment-node" + (node.collapsed ? " is-collapsed" : "");
-    el.dataset.id = node.id;
+    viewRoot.innerHTML = `
+      <section class="surface-panel">
+        <div class="panel-header">
+          <div class="panel-meta font-mono">
+            <a href="#/" class="meta-btn">← Feed</a>
+            <span class="verified-dot ${guide.status === "verified" ? "" : "is-review"}"></span>
+            <span class="panel-stats">${guide.status === "verified" ? "AI VERIFIED" : "NEEDS REVIEW"} · ${guide.ai_score || 0}/100</span>
+          </div>
+          <div class="panel-meta">
+            <button type="button" class="btn-outline font-mono" id="btn-toggle-json">View JSON</button>
+            <button type="button" class="meta-btn" id="btn-upvote-guide">▲ ${guide.upvotes || 0}</button>
+          </div>
+        </div>
 
-    // Header
-    const header = document.createElement("div");
-    header.className = "comment-header";
+        <article class="guide-article">
+          <div class="guide-article-head">
+            <div class="guide-row-top">
+              ${(guide.category_tags || []).map((t) => `<span class="comment-tag font-mono">${esc(t)}</span>`).join(" · ")}
+            </div>
+            <h1 class="guide-article-title searchable">${esc(guide.title)}</h1>
+            <div class="guide-article-sub">
+              <span>${auth.href ? `<a class="author-link" href="${auth.href}">${esc(auth.text)}</a>` : esc(auth.text)} · ${readingTime(guide.body_md)} · ${formatTime(guide.created_at)}</span>
+              ${(meta.law_references || []).length ? `<span>${esc(meta.law_references.join(" · "))}</span>` : ""}
+            </div>
+          </div>
 
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "comment-toggle";
-    toggle.title = node.collapsed ? "Expand branch" : "Collapse branch";
-    toggle.textContent = node.collapsed ? "+" : "−";
-    toggle.addEventListener("click", () => {
-      node.collapsed = !node.collapsed;
-      saveThreads();
-      renderForum();
+          ${meta.summary_tldr ? `<div class="guide-tldr searchable"><strong>TL;DR:</strong> ${esc(meta.summary_tldr)}</div>` : ""}
+
+          <div id="guide-md-view" class="md-body searchable">${renderMarkdown(guide.body_md)}</div>
+          <pre id="guide-json-view" class="json-viewer" hidden>${esc(JSON.stringify(jsonEnvelope, null, 2))}</pre>
+
+          ${(meta.checklist_steps || []).length ? `
+            <div class="checklist-box">
+              <h3>Action Checklist</h3>
+              <ul>${meta.checklist_steps.map((s) => `<li><span style="color:var(--accent)">□</span><span>${esc(s)}</span></li>`).join("")}</ul>
+            </div>
+          ` : ""}
+
+          ${(meta.credibility_flags || []).length ? `
+            <div class="flags-box">
+              <strong class="font-mono">AI Credibility Flags:</strong>
+              ${meta.credibility_flags.map((f) => `<div>• ${esc(f)}</div>`).join("")}
+            </div>
+          ` : ""}
+        </article>
+
+        <!-- Reddit-like Directory Tree Comment Forum -->
+        <div class="forum-head-bar">
+          <div class="panel-meta font-mono">
+            <span class="panel-kicker">DISCUSSION TREE</span>
+            <span class="panel-stats" id="guide-comment-count">${comments.length} comment${comments.length === 1 ? "" : "s"}</span>
+          </div>
+          <button type="button" class="btn-outline font-mono" id="btn-new-comment">+ Comment</button>
+        </div>
+
+        <form class="composer-card" id="root-comment-form" hidden>
+          ${!currentUser ? `<input type="text" id="c-guest-name" class="composer-input font-mono" placeholder="guest handle (optional)" maxlength="32">` : ""}
+          <textarea id="c-body" class="composer-textarea" rows="2" placeholder="Add a note, statutory citation, or question..." required maxlength="2000"></textarea>
+          <div class="composer-actions">
+            <button type="button" class="btn-outline font-mono" id="btn-cancel-comment">Cancel</button>
+            <button type="submit" class="btn-accent font-mono">Post Comment</button>
+          </div>
+        </form>
+
+        <div class="tree-forum" id="tree-forum"></div>
+      </section>
+    `;
+
+    // Toggle MD / JSON
+    const btnToggleJson = document.getElementById("btn-toggle-json");
+    const mdView = document.getElementById("guide-md-view");
+    const jsonView = document.getElementById("guide-json-view");
+    btnToggleJson.addEventListener("click", () => {
+      const showingJson = !jsonView.hidden;
+      jsonView.hidden = showingJson;
+      mdView.hidden = !showingJson;
+      btnToggleJson.textContent = showingJson ? "View JSON" : "View Guide";
     });
-    header.appendChild(toggle);
 
-    if (isRoot && node.tag) {
-      const tag = document.createElement("span");
-      tag.className = "comment-tag font-mono";
-      tag.textContent = node.tag;
-      header.appendChild(tag);
-    }
-
-    const author = document.createElement("span");
-    author.className = "comment-author font-mono";
-    author.textContent = node.author || "anon";
-    header.appendChild(author);
-
-    const time = document.createElement("span");
-    time.className = "comment-time font-mono";
-    time.textContent = formatTime(node.createdAt);
-    header.appendChild(time);
-
-    if (node.collapsed) {
-      const hiddenCount = countNodes(node.replies || []);
-      const pill = document.createElement("span");
-      pill.className = "collapsed-pill font-mono";
-      pill.textContent = `[collapsed${hiddenCount ? ` · ${hiddenCount} repl${hiddenCount === 1 ? "y" : "ies"}` : ""}]`;
-      header.appendChild(pill);
-    }
-
-    el.appendChild(header);
-
-    // Title (root only)
-    if (isRoot && node.title) {
-      const title = document.createElement("h2");
-      title.className = "comment-title searchable";
-      title.textContent = node.title;
-      el.appendChild(title);
-    }
-
-    // Body
-    const body = document.createElement("p");
-    body.className = "comment-body searchable";
-    body.textContent = node.body;
-    el.appendChild(body);
-
-    // Actions
-    const actions = document.createElement("div");
-    actions.className = "comment-actions";
-
-    const upBtn = document.createElement("button");
-    upBtn.type = "button";
-    upBtn.className = "meta-btn" + (node.upvoted ? " is-upvoted" : "");
-    upBtn.textContent = `▲ ${node.votes || 0}`;
-    upBtn.addEventListener("click", () => {
-      node.upvoted = !node.upvoted;
-      node.votes = Math.max(0, (node.votes || 0) + (node.upvoted ? 1 : -1));
-      saveThreads();
-      renderForum();
+    // Upvote guide
+    const btnUpGuide = document.getElementById("btn-upvote-guide");
+    btnUpGuide.addEventListener("click", async () => {
+      await upvoteGuide(guide.id);
+      btnUpGuide.textContent = `▲ ${guide.upvotes || 0}`;
+      btnUpGuide.classList.add("is-upvoted");
     });
-    actions.appendChild(upBtn);
 
-    const replyBtn = document.createElement("button");
-    replyBtn.type = "button";
-    replyBtn.className = "meta-btn";
-    replyBtn.textContent = "Reply";
-    replyBtn.addEventListener("click", () => {
-      activeReplyId = activeReplyId === node.id ? null : node.id;
-      renderForum();
-      const input = el.querySelector(".reply-composer textarea");
-      if (input) input.focus();
+    // Root comment composer
+    const btnNewComment = document.getElementById("btn-new-comment");
+    const rootCommentForm = document.getElementById("root-comment-form");
+    btnNewComment.addEventListener("click", () => {
+      rootCommentForm.hidden = !rootCommentForm.hidden;
+      if (!rootCommentForm.hidden) document.getElementById("c-body").focus();
     });
-    actions.appendChild(replyBtn);
-
-    const delBtn = document.createElement("button");
-    delBtn.type = "button";
-    delBtn.className = "meta-btn is-delete";
-    delBtn.textContent = "Delete";
-    delBtn.addEventListener("click", () => {
-      const found = findNode(threads, node.id);
-      if (found) {
-        found.list.splice(found.index, 1);
-        saveThreads();
-        renderForum();
-      }
+    document.getElementById("btn-cancel-comment").addEventListener("click", () => {
+      rootCommentForm.hidden = true;
+      rootCommentForm.reset();
     });
-    actions.appendChild(delBtn);
-
-    el.appendChild(actions);
-
-    // Inline Reply Composer
-    if (activeReplyId === node.id && !node.collapsed) {
-      const form = document.createElement("form");
-      form.className = "reply-composer";
-
-      const authorIn = document.createElement("input");
-      authorIn.type = "text";
-      authorIn.className = "composer-input font-mono";
-      authorIn.placeholder = "handle (optional)";
-      authorIn.maxLength = 32;
-
-      const textIn = document.createElement("textarea");
-      textIn.className = "composer-textarea";
-      textIn.rows = 2;
-      textIn.placeholder = "Write a nested reply...";
-      textIn.required = true;
-      textIn.maxLength = 2000;
-
-      const row = document.createElement("div");
-      row.className = "composer-actions";
-
-      const cancel = document.createElement("button");
-      cancel.type = "button";
-      cancel.className = "btn-outline font-mono";
-      cancel.textContent = "Cancel";
-      cancel.addEventListener("click", () => {
-        activeReplyId = null;
-        renderForum();
+    rootCommentForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = document.getElementById("c-body").value.trim();
+      if (!body) return;
+      const guestEl = document.getElementById("c-guest-name");
+      await insertComment({
+        guide_id: guide.id,
+        parent_id: null,
+        author_id: currentUser ? currentUser.id : null,
+        guest_name: currentUser ? null : (guestEl?.value.trim() || "Guest"),
+        body
       });
+      rootCommentForm.reset();
+      rootCommentForm.hidden = true;
+      await renderGuideView(slug);
+    });
 
-      const submit = document.createElement("button");
-      submit.type = "submit";
-      submit.className = "btn-accent font-mono";
-      submit.textContent = "Post Reply";
+    // Build tree from flat comments
+    const byParent = {};
+    comments.forEach((c) => {
+      const key = c.parent_id || "__root__";
+      if (!byParent[key]) byParent[key] = [];
+      byParent[key].push(c);
+    });
 
-      row.appendChild(cancel);
-      row.appendChild(submit);
-      form.appendChild(authorIn);
-      form.appendChild(textIn);
-      form.appendChild(row);
+    const treeEl = document.getElementById("tree-forum");
+    const roots = byParent.__root__ || [];
+    if (roots.length === 0) {
+      treeEl.innerHTML = `<div class="tree-empty font-mono">No comments yet. Start the discussion tree.</div>`;
+      return;
+    }
 
-      form.addEventListener("submit", (e) => {
-        e.preventDefault();
-        const text = textIn.value.trim();
-        if (!text) return;
-        if (!Array.isArray(node.replies)) node.replies = [];
-        node.replies.push({
-          id: uid(),
-          body: text,
-          author: authorIn.value.trim() || "anon",
-          createdAt: new Date().toISOString(),
-          votes: 0,
-          upvoted: false,
-          collapsed: false,
-          replies: []
+    function countSub(id) {
+      const kids = byParent[id] || [];
+      return kids.reduce((acc, k) => acc + 1 + countSub(k.id), 0);
+    }
+
+    function buildNode(c) {
+      const collapsed = collapsedIds.has(c.id);
+      const kids = byParent[c.id] || [];
+      const authInfo = authorLabel(c.author_id, c.guest_name);
+
+      const node = document.createElement("div");
+      node.className = "comment-node" + (collapsed ? " is-collapsed" : "");
+
+      const header = document.createElement("div");
+      header.className = "comment-header";
+
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "comment-toggle";
+      toggle.textContent = collapsed ? "+" : "−";
+      toggle.addEventListener("click", () => {
+        if (collapsedIds.has(c.id)) collapsedIds.delete(c.id);
+        else collapsedIds.add(c.id);
+        renderGuideView(slug);
+      });
+      header.appendChild(toggle);
+
+      const authorEl = document.createElement(authInfo.href ? "a" : "span");
+      authorEl.className = "comment-author font-mono";
+      authorEl.textContent = authInfo.text;
+      if (authInfo.href) authorEl.href = authInfo.href;
+      header.appendChild(authorEl);
+
+      const timeEl = document.createElement("span");
+      timeEl.className = "comment-time font-mono";
+      timeEl.textContent = formatTime(c.created_at);
+      header.appendChild(timeEl);
+
+      if (collapsed) {
+        const sub = countSub(c.id);
+        const pill = document.createElement("span");
+        pill.className = "collapsed-pill font-mono";
+        pill.textContent = `[collapsed${sub ? ` · ${sub}` : ""}]`;
+        header.appendChild(pill);
+      }
+
+      node.appendChild(header);
+
+      const bodyEl = document.createElement("p");
+      bodyEl.className = "comment-body searchable";
+      bodyEl.textContent = c.body;
+      node.appendChild(bodyEl);
+
+      const actions = document.createElement("div");
+      actions.className = "comment-actions";
+
+      const upBtn = document.createElement("button");
+      upBtn.type = "button";
+      upBtn.className = "meta-btn";
+      upBtn.textContent = `▲ ${c.upvotes || 0}`;
+      upBtn.addEventListener("click", async () => {
+        await upvoteComment(c.id);
+        await renderGuideView(slug);
+      });
+      actions.appendChild(upBtn);
+
+      const replyBtn = document.createElement("button");
+      replyBtn.type = "button";
+      replyBtn.className = "meta-btn";
+      replyBtn.textContent = "Reply";
+      replyBtn.addEventListener("click", () => {
+        activeReplyParentId = activeReplyParentId === c.id ? null : c.id;
+        renderGuideView(slug);
+      });
+      actions.appendChild(replyBtn);
+
+      node.appendChild(actions);
+
+      if (activeReplyParentId === c.id && !collapsed) {
+        const form = document.createElement("form");
+        form.className = "reply-composer";
+        if (!currentUser) {
+          const gIn = document.createElement("input");
+          gIn.type = "text";
+          gIn.className = "composer-input font-mono";
+          gIn.placeholder = "guest handle (optional)";
+          gIn.maxLength = 32;
+          gIn.id = `rg-${c.id}`;
+          form.appendChild(gIn);
+        }
+        const tIn = document.createElement("textarea");
+        tIn.className = "composer-textarea";
+        tIn.rows = 2;
+        tIn.placeholder = "Write a nested reply...";
+        tIn.required = true;
+        form.appendChild(tIn);
+
+        const row = document.createElement("div");
+        row.className = "composer-actions";
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "btn-outline font-mono";
+        cancel.textContent = "Cancel";
+        cancel.addEventListener("click", () => { activeReplyParentId = null; renderGuideView(slug); });
+        const post = document.createElement("button");
+        post.type = "submit";
+        post.className = "btn-accent font-mono";
+        post.textContent = "Post Reply";
+        row.appendChild(cancel);
+        row.appendChild(post);
+        form.appendChild(row);
+
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const txt = tIn.value.trim();
+          if (!txt) return;
+          const guestInput = form.querySelector("input");
+          await insertComment({
+            guide_id: guide.id,
+            parent_id: c.id,
+            author_id: currentUser ? currentUser.id : null,
+            guest_name: currentUser ? null : (guestInput?.value.trim() || "Guest"),
+            body: txt
+          });
+          activeReplyParentId = null;
+          await renderGuideView(slug);
         });
-        activeReplyId = null;
-        saveThreads();
-        renderForum();
-      });
-
-      el.appendChild(form);
-    }
-
-    // Children
-    if (node.replies && node.replies.length > 0) {
-      const childrenWrap = document.createElement("div");
-      childrenWrap.className = "comment-children";
-      for (const child of node.replies) {
-        childrenWrap.appendChild(renderNode(child, false));
+        node.appendChild(form);
       }
-      el.appendChild(childrenWrap);
+
+      if (kids.length > 0) {
+        const wrap = document.createElement("div");
+        wrap.className = "comment-children";
+        kids.forEach((k) => wrap.appendChild(buildNode(k)));
+        node.appendChild(wrap);
+      }
+      return node;
     }
 
-    return el;
+    roots.forEach((r) => {
+      const wrap = document.createElement("article");
+      wrap.className = "thread-root";
+      wrap.appendChild(buildNode(r));
+      treeEl.appendChild(wrap);
+    });
   }
 
-  // ---- Root Thread Composer ----
-  btnNewThread.addEventListener("click", () => {
-    rootComposer.hidden = !rootComposer.hidden;
-    if (!rootComposer.hidden) {
-      document.getElementById("root-title").focus();
+  // ---- VIEW 3: PUBLISH (VERIFY & COMPRESS WITH AI) ----
+  function renderPublishView() {
+    previewDraft = null;
+    viewRoot.innerHTML = `
+      <section class="surface-panel">
+        <div class="panel-header">
+          <div class="panel-meta font-mono">
+            <span class="panel-kicker">PUBLISH GUIDE</span>
+            <span class="panel-stats">${HAS_WORKER ? "GEMINI WORKER LIVE" : "LOCAL PREVIEW MODE"}</span>
+          </div>
+          <a href="#/" class="meta-btn">← Feed</a>
+        </div>
+
+        <div class="publish-wrap">
+          <div id="pub-status" class="status-banner" hidden></div>
+          <form id="publish-form" style="display:flex;flex-direction:column;gap:10px;">
+            <input type="text" id="pub-title" class="composer-input composer-title" placeholder="Guide title (e.g. Pvt Ltd incorporation checklist in Gujarat)" required maxlength="160">
+            <div class="composer-row">
+              <input type="text" id="pub-guest" class="composer-input font-mono" placeholder="${currentUser ? `Publishing as @${esc(currentProfile?.username || "you")}` : "Guest name (e.g. Anonymous CS, Ahmedabad)"}" ${currentUser ? "disabled" : ""} maxlength="48">
+              <button type="button" class="btn-outline font-mono" id="btn-claim-credit">
+                ${currentUser ? "Signed in ✓ (Credit linked)" : "Sign in to claim contributor credit"}
+              </button>
+            </div>
+            <textarea id="pub-raw" class="composer-textarea" rows="8" placeholder="Paste messy notes, checklist, statutory guide, or article draft (min 30 chars)..." required maxlength="25000"></textarea>
+            <div class="composer-actions">
+              <button type="submit" class="btn-accent font-mono" id="btn-verify-ai">Verify &amp; Compress with AI</button>
+            </div>
+          </form>
+
+          <div id="preview-container" hidden>
+            <div class="preview-split">
+              <div class="preview-pane">
+                <div class="preview-pane-label">Compressed Markdown Preview</div>
+                <div id="prev-md" class="md-body"></div>
+              </div>
+              <div class="preview-pane">
+                <div class="preview-pane-label">Structured JSON &amp; AI Flags</div>
+                <pre id="prev-json" class="json-viewer"></pre>
+              </div>
+            </div>
+            <div class="composer-actions" style="margin-top:12px;">
+              <button type="button" class="btn-outline font-mono" id="btn-edit-draft">Edit Draft</button>
+              <button type="button" class="btn-accent font-mono" id="btn-confirm-publish">Confirm &amp; Publish</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    `;
+
+    const status = document.getElementById("pub-status");
+    const btnClaim = document.getElementById("btn-claim-credit");
+    if (!currentUser) {
+      btnClaim.addEventListener("click", () => openAuthModal());
     }
-  });
 
-  btnCancelRoot.addEventListener("click", () => {
-    rootComposer.hidden = true;
-    rootComposer.reset();
-  });
+    document.getElementById("publish-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const title = document.getElementById("pub-title").value.trim();
+      const raw = document.getElementById("pub-raw").value.trim();
+      if (raw.length < 30) {
+        status.hidden = false;
+        status.textContent = "Please write at least 30 characters before verifying.";
+        return;
+      }
 
-  rootComposer.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const title = document.getElementById("root-title").value.trim();
-    const body = document.getElementById("root-body").value.trim();
-    const author = document.getElementById("root-author").value.trim() || "anon";
-    const tag = document.getElementById("root-tag").value.trim().toUpperCase();
-    if (!title || !body) return;
+      const btn = document.getElementById("btn-verify-ai");
+      btn.disabled = true;
+      btn.textContent = "Verifying & Compressing...";
+      status.hidden = true;
 
-    threads.unshift({
-      id: uid(),
-      title,
-      body,
-      author,
-      tag,
-      createdAt: new Date().toISOString(),
-      votes: 0,
-      upvoted: false,
-      collapsed: false,
-      replies: []
+      try {
+        const result = await runVerifyAndCompress(title, raw);
+        previewDraft = {
+          result,
+          guest_name: currentUser ? null : (document.getElementById("pub-guest").value.trim() || "Guest")
+        };
+        document.getElementById("prev-md").innerHTML = renderMarkdown(result.body_md);
+        document.getElementById("prev-json").textContent = JSON.stringify(result, null, 2);
+        document.getElementById("preview-container").hidden = false;
+      } catch (err) {
+        status.hidden = false;
+        status.textContent = err.message || "Verification failed.";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Verify & Compress with AI";
+      }
     });
 
-    rootComposer.reset();
-    rootComposer.hidden = true;
-    saveThreads();
-    renderForum();
-  });
+    document.getElementById("btn-edit-draft").addEventListener("click", () => {
+      document.getElementById("preview-container").hidden = true;
+    });
+
+    document.getElementById("btn-confirm-publish").addEventListener("click", async () => {
+      if (!previewDraft) return;
+      const r = previewDraft.result;
+      const btn = document.getElementById("btn-confirm-publish");
+      btn.disabled = true;
+      btn.textContent = "Publishing...";
+      try {
+        const created = await publishGuide({
+          slug: slugify(r.title || "guide"),
+          title: r.title,
+          author_id: currentUser ? currentUser.id : null,
+          guest_name: previewDraft.guest_name,
+          category_tags: r.category_tags || [],
+          body_md: r.body_md,
+          structured_meta: {
+            summary_tldr: r.summary_tldr || "",
+            entity_tags: r.entity_tags || [],
+            state_tags: r.state_tags || [],
+            law_references: r.law_references || [],
+            checklist_steps: r.checklist_steps || [],
+            credibility_flags: r.credibility_flags || [],
+            information_density_score: r.information_density_score || 0
+          },
+          ai_score: r.information_density_score || 0,
+          status: r.recommended_status === "verified" ? "verified" : "needs_review"
+        });
+        location.hash = `#/guide/${encodeURIComponent(created.slug)}`;
+      } catch (err) {
+        status.hidden = false;
+        status.textContent = err.message || "Publish failed.";
+        btn.disabled = false;
+        btn.textContent = "Confirm & Publish";
+      }
+    });
+  }
+
+  // ---- VIEW 4: PUBLIC CONTRIBUTOR PROFILE & DASHBOARD ----
+  async function renderProfileView(username) {
+    let profile = Object.values(profilesById).find((p) => p.username === username) || null;
+    if (!profile && HAS_SUPABASE) {
+      const { data } = await sb.from("profiles").select("*").eq("username", username).single();
+      profile = data || null;
+    }
+
+    if (!profile) {
+      viewRoot.innerHTML = `<section class="surface-panel"><div class="tree-empty font-mono">Contributor @${esc(username)} not found. <a href="#/" style="color:var(--accent)">← Feed</a></div></section>`;
+      return;
+    }
+
+    const userGuides = guides.filter((g) => g.author_id === profile.id);
+    const verifiedCount = userGuides.filter((g) => g.status === "verified").length;
+    let totalUpvotes = userGuides.reduce((a, g) => a + (g.upvotes || 0), 0);
+    let tier = verifiedCount >= 5 ? "Domain Mentor" : verifiedCount >= 1 ? "Verified Contributor" : "Contributor";
+
+    if (HAS_SUPABASE) {
+      const { data: stats } = await sb.from("contributor_stats").select("*").eq("profile_id", profile.id).single();
+      if (stats) {
+        totalUpvotes = stats.total_upvotes ?? totalUpvotes;
+        tier = stats.tier || tier;
+      }
+    }
+
+    const isOwner = Boolean(currentUser && currentUser.id === profile.id);
+
+    viewRoot.innerHTML = `
+      <section class="surface-panel">
+        <div class="panel-header">
+          <div class="panel-meta font-mono">
+            <a href="#/" class="meta-btn">← Feed</a>
+            <span class="panel-kicker">CONTRIBUTOR</span>
+          </div>
+          ${isOwner ? `<button type="button" class="btn-outline font-mono" id="btn-sign-out">Sign out</button>` : ""}
+        </div>
+
+        <div class="profile-card">
+          <div class="profile-top">
+            <div>
+              <h1 class="profile-name">${esc(profile.full_name || profile.username)}</h1>
+              <div class="profile-handle">@${esc(profile.username)} · ${esc(tier)}${profile.profession ? ` · ${esc(profile.profession)}${profile.experience_years ? `, ${profile.experience_years} yrs` : ""}` : ""}</div>
+            </div>
+            ${isOwner ? `<button type="button" class="btn-outline font-mono" id="btn-edit-profile">Edit Profile</button>` : ""}
+          </div>
+          ${profile.bio ? `<p class="profile-bio">${esc(profile.bio)}</p>` : ""}
+          <div class="profile-stats">
+            <div><strong>${userGuides.length}</strong>guides</div>
+            <div><strong>${verifiedCount}</strong>verified</div>
+            <div><strong>${totalUpvotes}</strong>upvotes</div>
+          </div>
+
+          ${isOwner ? `
+            <form id="profile-edit-form" class="composer-card" style="margin-top:14px;" hidden>
+              <div class="composer-row">
+                <input type="text" id="pe-name" class="composer-input" value="${esc(profile.full_name || "")}" placeholder="Full name">
+                <input type="text" id="pe-prof" class="composer-input font-mono" value="${esc(profile.profession || "")}" placeholder="Profession (CA, Founder, Lawyer)">
+              </div>
+              <input type="number" id="pe-yrs" class="composer-input font-mono" value="${esc(profile.experience_years ?? "")}" placeholder="Years of experience" min="0" max="80">
+              <textarea id="pe-bio" class="composer-textarea" rows="3" placeholder="Short bio & domain expertise">${esc(profile.bio || "")}</textarea>
+              <div class="composer-actions">
+                <button type="button" class="btn-outline font-mono" id="btn-pe-cancel">Cancel</button>
+                <button type="submit" class="btn-accent font-mono">Save Profile</button>
+              </div>
+            </form>
+          ` : ""}
+        </div>
+
+        <div class="guide-list">
+          ${userGuides.length === 0 ? `<div class="tree-empty font-mono">No published guides yet.</div>` : userGuides.map((g) => `
+            <a class="guide-row" href="#/guide/${encodeURIComponent(g.slug)}">
+              <div class="guide-row-top">
+                <span class="verified-dot ${g.status === "verified" ? "" : "is-review"}"></span>
+                <span>${g.status === "verified" ? "VERIFIED" : "NEEDS REVIEW"}</span>
+                <span>· density ${g.ai_score || 0}/100</span>
+              </div>
+              <h2 class="guide-row-title">${esc(g.title)}</h2>
+            </a>
+          `).join("")}
+        </div>
+      </section>
+    `;
+
+    if (isOwner) {
+      document.getElementById("btn-sign-out").addEventListener("click", async () => {
+        if (HAS_SUPABASE) await sb.auth.signOut();
+        location.hash = "#/";
+      });
+      const editForm = document.getElementById("profile-edit-form");
+      document.getElementById("btn-edit-profile").addEventListener("click", () => { editForm.hidden = !editForm.hidden; });
+      document.getElementById("btn-pe-cancel").addEventListener("click", () => { editForm.hidden = true; });
+      editForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const updates = {
+          full_name: document.getElementById("pe-name").value.trim(),
+          profession: document.getElementById("pe-prof").value.trim(),
+          experience_years: parseInt(document.getElementById("pe-yrs").value, 10) || 0,
+          bio: document.getElementById("pe-bio").value.trim(),
+          updated_at: new Date().toISOString()
+        };
+        if (HAS_SUPABASE) {
+          const { data } = await sb.from("profiles").update(updates).eq("id", profile.id).select("*").single();
+          if (data) { currentProfile = data; profilesById[data.id] = data; }
+        }
+        await renderProfileView(username);
+      });
+    }
+  }
 
   // ---- Universal Search ----
   function clearHighlights() {
-    document.querySelectorAll("mark.search-hl").forEach((m) => {
-      m.replaceWith(document.createTextNode(m.textContent));
-    });
-    treeForum.normalize();
+    document.querySelectorAll("mark.search-hl").forEach((m) => m.replaceWith(document.createTextNode(m.textContent)));
+    viewRoot.normalize();
     searchMatches = [];
     searchIndex = -1;
   }
 
-  function runSearch(query, focusFirst = true) {
+  function runSearch(query) {
     clearHighlights();
     const q = query.trim();
-    if (!q) {
-      searchCounter.textContent = "0 matches";
-      return;
-    }
+    if (!q) { searchCounter.textContent = "0 matches"; return; }
 
     const lower = q.toLowerCase();
-    const targets = treeForum.querySelectorAll(".searchable, .comment-tag, .comment-author");
-    targets.forEach((el) => {
+    viewRoot.querySelectorAll(".searchable, .comment-author, .comment-tag").forEach((el) => {
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       const nodes = [];
       let n;
       while ((n = walker.nextNode())) nodes.push(n);
-
       for (const textNode of nodes) {
         const val = textNode.nodeValue;
-        const idx = val.toLowerCase().indexOf(lower);
+        let idx = val.toLowerCase().indexOf(lower);
         if (idx === -1) continue;
-
         const frag = document.createDocumentFragment();
         let last = 0;
-        let pos = idx;
-        while (pos !== -1) {
-          frag.appendChild(document.createTextNode(val.slice(last, pos)));
+        while (idx !== -1) {
+          frag.appendChild(document.createTextNode(val.slice(last, idx)));
           const mark = document.createElement("mark");
           mark.className = "search-hl";
-          mark.textContent = val.slice(pos, pos + q.length);
+          mark.textContent = val.slice(idx, idx + q.length);
           frag.appendChild(mark);
           searchMatches.push(mark);
-          last = pos + q.length;
-          pos = val.toLowerCase().indexOf(lower, last);
+          last = idx + q.length;
+          idx = val.toLowerCase().indexOf(lower, last);
         }
         frag.appendChild(document.createTextNode(val.slice(last)));
         textNode.replaceWith(frag);
       }
     });
 
-    if (searchMatches.length === 0) {
-      searchCounter.textContent = "0 matches";
-      return;
-    }
-
-    if (focusFirst) {
-      searchIndex = 0;
-      activateMatch(searchIndex);
-    } else {
-      searchCounter.textContent = `${searchMatches.length} matches`;
-    }
+    if (!searchMatches.length) { searchCounter.textContent = "0 matches"; return; }
+    searchIndex = 0;
+    activateMatch(0);
   }
 
   function activateMatch(i) {
@@ -477,51 +1077,25 @@
     searchCounter.textContent = `${i + 1} / ${searchMatches.length}`;
   }
 
-  function openSearch() {
-    searchBar.hidden = false;
-    searchInput.focus();
-    searchInput.select();
-  }
+  const openSearch = () => { searchBar.hidden = false; searchInput.focus(); searchInput.select(); };
+  const closeSearch = () => { searchBar.hidden = true; clearHighlights(); searchCounter.textContent = "0 matches"; };
 
-  function closeSearch() {
-    searchBar.hidden = true;
-    clearHighlights();
-    searchCounter.textContent = "0 matches";
-  }
-
-  btnSearch.addEventListener("click", () => {
-    if (searchBar.hidden) openSearch();
-    else closeSearch();
-  });
-
+  btnSearch.addEventListener("click", () => (searchBar.hidden ? openSearch() : closeSearch()));
   searchClose.addEventListener("click", closeSearch);
-  searchInput.addEventListener("input", () => runSearch(searchInput.value, true));
-  searchNext.addEventListener("click", () => {
-    if (!searchMatches.length) return;
-    searchIndex = (searchIndex + 1) % searchMatches.length;
-    activateMatch(searchIndex);
-  });
-  searchPrev.addEventListener("click", () => {
-    if (!searchMatches.length) return;
-    searchIndex = (searchIndex - 1 + searchMatches.length) % searchMatches.length;
-    activateMatch(searchIndex);
-  });
+  searchInput.addEventListener("input", () => runSearch(searchInput.value));
+  searchNext.addEventListener("click", () => { if (searchMatches.length) { searchIndex = (searchIndex + 1) % searchMatches.length; activateMatch(searchIndex); } });
+  searchPrev.addEventListener("click", () => { if (searchMatches.length) { searchIndex = (searchIndex - 1 + searchMatches.length) % searchMatches.length; activateMatch(searchIndex); } });
 
   document.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === "/") {
+    if ((e.ctrlKey || e.metaKey) && e.key === "/") { e.preventDefault(); openSearch(); }
+    else if (e.key === "Escape" && !searchBar.hidden) closeSearch();
+    else if (e.key === "Enter" && document.activeElement === searchInput && searchMatches.length) {
       e.preventDefault();
-      openSearch();
-    } else if (e.key === "Escape" && !searchBar.hidden) {
-      closeSearch();
-    } else if (e.key === "Enter" && document.activeElement === searchInput && searchMatches.length) {
-      e.preventDefault();
-      searchIndex = e.shiftKey
-        ? (searchIndex - 1 + searchMatches.length) % searchMatches.length
-        : (searchIndex + 1) % searchMatches.length;
+      searchIndex = e.shiftKey ? (searchIndex - 1 + searchMatches.length) % searchMatches.length : (searchIndex + 1) % searchMatches.length;
       activateMatch(searchIndex);
     }
   });
 
-  // Initial render
-  renderForum();
+  window.addEventListener("hashchange", route);
+  initAuth().then(route);
 })();

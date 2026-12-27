@@ -3,9 +3,16 @@
 > **Protocol:** Manual compact context file for Company A (`BrihatBhaarat/`). Paste/edit only what you want in context.
 
 ## Snapshot (2026-12-27)
-- **Project:** BrihatBhaarat (Company A — free, open-source founder knowledge & discussion platform for India).
-- **Theme:** Minimal greyscale (`#F6F6F7`/`#FFFFFF` light, `#0C0D10`/`#14161C` dark) with minimal `#FF3B00` orange accent on primary buttons & hover/tap highlights only.
-- **UI Cleanup (latest):** Removed unnecessary black button borders (search, grid, dark mode, search nav, collapse toggles), removed orange boxes around tags (`.comment-tag`), stripped heavy hover-tag pill boxes (now clean minimal hover labels), softened forum container borders for a snappy feel.
-- **Forum:** Reddit-like collapsible directory-tree comment forum (vertical guide lines, nested replies, upvote, delete, topic tag).
-- **Stack:** Pure static HTML/CSS/JS + `localStorage` only. No Razorpay, Cloudflare, or Supabase yet.
-- **Git:** Synced with private GitHub repo via SSH alias `git@github-deploy:dhaumyakumar27/BrihatBhaarat.git` (deploy key `~/.ssh/deploy_repo_1`). Auto-commit and push enabled for all future changes.
+- **Architecture:** Static HTML/CSS/JS frontend (greyscale + `#FF3B00` orange accent, optional grid, dark mode, `Ctrl+/` search) + **Supabase** (DB/Auth/RLS) + **Cloudflare Worker** (Gemini verifier/compressor).
+- **Content Format:** Hybrid JSON envelope (`structured_meta`: `summary_tldr`, `entity_tags`, `state_tags`, `law_references`, `checklist_steps`, `credibility_flags`, `information_density_score`) + dense compressed Markdown (`body_md`).
+- **4 Core Views (hash-routed):**
+  1. `#/` — Knowledge Feed (filter pills, AI-verified dot, density score, author credit)
+  2. `#/guide/<slug>` — Markdown reader + JSON toggle + collapsible directory-tree comment forum
+  3. `#/publish` — Draft input → AI Verify & Compress side-by-side preview → Confirm & Publish
+  4. `#/u/<username>` — Public contributor profile & owner-editable dashboard
+- **Backend Files:**
+  - `supabase/schema.sql` — 3 tables (`profiles`, `guides`, `comments`), `contributor_stats` view, RLS, signup trigger, upvote RPCs
+  - `cloudflare-worker/worker.js` & `wrangler.toml` — `POST /api/verify-and-compress` with strict Gemini `response_schema` + model fallback
+  - `config.js` — Safe public placeholders (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `WORKER_URL`). Runs in `localStorage` fallback mode until filled in.
+  - `SETUP.md` — Exact steps for Gemini API key (Cloudflare Worker secret), Supabase SQL/Auth, and Worker deploy.
+- **Git:** Synced with private repo `git@github-deploy:dhaumyakumar27/BrihatBhaarat.git` (auto-commit & push enabled).

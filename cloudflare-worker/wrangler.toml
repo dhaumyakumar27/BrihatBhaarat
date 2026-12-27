@@ -1,0 +1,11 @@
+name = "brihatbhaarat-verifier"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+ALLOWED_ORIGIN = "*"
+# Primary model (automatically falls back if unavailable)
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+# DO NOT put GEMINI_API_KEY here!
+# Run: npx wrangler secret put GEMINI_API_KEY
