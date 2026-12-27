@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <title>BrihatBhaarat — Open Founder Knowledge Forum</title>
+  <meta name="description" content="Free, open-source founder knowledge and discussion forum for India (business, law, compliance, entity genesis).">
+  <link rel="stylesheet" href="styles.css">
+</head>
+
+<body class="theme-light">
+
+  <!-- ================= TOP NAVIGATION BAR ================= -->
+  <header class="top-nav" id="top-nav">
+    <div class="nav-shell">
+      <a href="index.html" class="brand-lockup font-mono" aria-label="BrihatBhaarat Home">
+        <span class="brand-accent-dot"></span>
+        <span class="brand-title">BRIHATBHAARAT</span>
+      </a>
+
+      <div class="nav-actions">
+        <button type="button" class="icon-btn" id="btn-open-search" aria-label="Universal Search (Ctrl + /)" data-hover-tag="[SEARCH · Ctrl+/]">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+        </button>
+
+        <button type="button" class="icon-btn" id="btn-toggle-grid" aria-label="Toggle Blueprint Grid" data-hover-tag="[GRID]">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+            <path d="M3 9h18M3 15h18M9 3v18M15 3v18"></path>
+          </svg>
+        </button>
+
+        <button type="button" class="icon-btn" id="btn-toggle-theme" aria-label="Toggle Dark/Light Theme" data-hover-tag="[THEME]">
+          <svg class="theme-sun-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l1.41 1.41"></path>
+          </svg>
+          <svg class="theme-moon-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= MAIN PAGE SHELL ================= -->
+  <main class="app-main" id="app-main">
+    <section class="forum-section" id="forum-section" aria-label="Directory Tree Comment Forum">
+      <div class="forum-header">
+        <div class="forum-header-meta font-mono">
+          <span class="forum-kicker">OPEN KNOWLEDGE TREE</span>
+          <span class="forum-stats" id="forum-stats">0 threads · 0 comments</span>
+        </div>
+        <button type="button" class="new-thread-btn font-mono" id="btn-new-thread">+ New Thread</button>
+      </div>
+
+      <!-- New Root Thread Composer -->
+      <form class="composer-card" id="root-composer" hidden>
+        <div class="composer-row">
+          <input type="text" id="root-author" class="composer-input font-mono" placeholder="handle (optional)" maxlength="32">
+          <input type="text" id="root-tag" class="composer-input font-mono" placeholder="tag (e.g. ENTITY, GST, LAW)" maxlength="24">
+        </div>
+        <input type="text" id="root-title" class="composer-input composer-title" placeholder="Thread title or core question..." required maxlength="160">
+        <textarea id="root-body" class="composer-textarea" rows="3" placeholder="Write details, citations, or notes..." required maxlength="2000"></textarea>
+        <div class="composer-actions">
+          <button type="button" class="btn-outline font-mono" id="btn-cancel-root">Cancel</button>
+          <button type="submit" class="btn-accent font-mono">Post Thread</button>
+        </div>
+      </form>
+
+      <!-- Directory Tree Thread List -->
+      <div class="tree-forum" id="tree-forum"></div>
+    </section>
+  </main>
+
+  <!-- ================= FLOATING UNIVERSAL SEARCH BAR ================= -->
+  <div class="universal-search-bar" id="universal-search-bar" hidden>
+    <svg class="search-bar-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="8"></circle>
+      <path d="m21 21-4.3-4.3"></path>
+    </svg>
+    <input type="text" id="universal-search-input" class="universal-search-input font-mono" placeholder="Search threads, comments, tags..." autocomplete="off">
+    <span class="search-match-counter font-mono" id="search-match-counter">0 matches</span>
+    <button type="button" class="search-nav-btn font-mono" id="search-btn-prev" title="Previous Match (Shift+Enter)">&#9650;</button>
+    <button type="button" class="search-nav-btn font-mono" id="search-btn-next" title="Next Match (Enter)">&#9660;</button>
+    <button type="button" class="search-close-btn" id="search-btn-close" title="Close (Esc)">&times;</button>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+
+</html>
