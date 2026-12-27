@@ -97,6 +97,8 @@
   const btnAuthClose = document.getElementById("btn-auth-close");
   const authEmailForm = document.getElementById("auth-email-form");
   const authEmailInput = document.getElementById("auth-email-input");
+  const authPasswordInput = document.getElementById("auth-password-input");
+  const authSignUpBtn = document.getElementById("btn-auth-signup");
   const authGoogleBtn = document.getElementById("btn-auth-google");
   const authStatusMsg = document.getElementById("auth-status-msg");
 
@@ -222,19 +224,38 @@
   authEmailForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!HAS_SUPABASE) return;
-    const { error } = await sb.auth.signInWithOtp({
+    const { error } = await sb.auth.signInWithPassword({
       email: authEmailInput.value.trim(),
-      options: { emailRedirectTo: window.location.origin + window.location.pathname }
+      password: authPasswordInput.value
     });
     authStatusMsg.hidden = false;
-    authStatusMsg.textContent = error ? error.message : "Magic link sent. Check your inbox.";
+    if (error) {
+      authStatusMsg.textContent = error.message;
+    } else {
+      authStatusMsg.textContent = "Signed in.";
+      authModal.hidden = true;
+    }
+  });
+
+  authSignUpBtn.addEventListener("click", async () => {
+    if (!HAS_SUPABASE) return;
+    const email = authEmailInput.value.trim();
+    const password = authPasswordInput.value;
+    if (!email || password.length < 6) {
+      authStatusMsg.hidden = false;
+      authStatusMsg.textContent = "Enter a valid email and password (min 6 chars).";
+      return;
+    }
+    const { error } = await sb.auth.signUp({ email, password });
+    authStatusMsg.hidden = false;
+    authStatusMsg.textContent = error ? error.message : "Account created. You can sign in now (or check email if confirmation is enabled).";
   });
 
   authGoogleBtn.addEventListener("click", async () => {
     if (!HAS_SUPABASE) return;
     const { error } = await sb.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: window.location.origin + window.location.pathname }
+      options: { redirectTo: window.location.origin + "/" }
     });
     if (error) { authStatusMsg.hidden = false; authStatusMsg.textContent = error.message; }
   });
