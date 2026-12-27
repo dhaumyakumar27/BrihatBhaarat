@@ -1,7 +1,6 @@
 /* ==========================================================================
-   BRIHATBHAARAT — CORE FRONTEND (4 Views + Directory Tree + Hybrid JSON/MD)
+   BRIHATBHAARAT — CORE FRONTEND (Cloudflare Dashboard UI + #FBA914 Accent)
    Connects to Supabase + Cloudflare Worker when configured in config.js.
-   Automatically runs in localStorage mode when config.js is blank.
    ========================================================================== */
 
 (() => {
@@ -18,10 +17,9 @@
     COMMENTS: "bb_comments_v2",
     PROFILES: "bb_profiles_v2",
     THEME: "bb_theme_v1",
-    GRID: "bb_grid_v1"
+    GRID: "bb_grid_v2"
   };
 
-  // ---- Seed Data (used only in local mode when Supabase is not yet connected) ----
   const SEED_PROFILES = [
     {
       id: "p-seed-1",
@@ -30,7 +28,6 @@
       profession: "CA",
       experience_years: 8,
       bio: "Chartered Accountant focused on startup entity genesis, GST compliance, and statutory audits across Gujarat & Maharashtra.",
-      external_link: "",
       is_verified: true
     }
   ];
@@ -61,32 +58,6 @@
       status: "verified",
       upvotes: 14,
       created_at: "2026-12-27T14:00:00+05:30"
-    },
-    {
-      id: "g-2",
-      slug: "gst-registration-thresholds-services-vs-goods",
-      title: "GST Registration Thresholds: Services vs Goods (Quick Reference)",
-      author_id: null,
-      guest_name: "Anonymous CS, Ahmedabad",
-      category_tags: ["TAX", "STATE", "COMPLIANCE"],
-      body_md: `## Core Thresholds (**CGST Act, 2017 — Sec. 22**)\n- **Services:** ₹20 lakh aggregate turnover (₹10 lakh in specified special-category states).\n- **Goods:** ₹40 lakh in most states (₹20 lakh in certain states).\n\n## Mandatory Registration Regardless of Turnover (**Sec. 24**)\n- Inter-state taxable supply of goods (note exemptions for certain services).\n- E-commerce operators & suppliers selling through TCS-collecting portals (subject to notified exemptions).\n- Casual taxable persons & non-resident taxable persons.`,
-      structured_meta: {
-        summary_tldr: "Section 22 turnover thresholds and Section 24 mandatory GST triggers for Indian founders.",
-        entity_tags: ["Sole Proprietorship", "LLP", "Pvt Ltd"],
-        state_tags: ["Pan-India", "Gujarat"],
-        law_references: ["CGST Act, 2017 Sec. 22", "CGST Act, 2017 Sec. 24"],
-        checklist_steps: [
-          "Calculate aggregate turnover on PAN basis across all states",
-          "Verify if inter-state goods supply or e-commerce triggers Sec. 24",
-          "Apply via REG-01 before crossing threshold"
-        ],
-        credibility_flags: ["Confirm latest state-specific notification for special-category limits before filing."],
-        information_density_score: 84
-      },
-      ai_score: 84,
-      status: "verified",
-      upvotes: 9,
-      created_at: "2026-12-27T13:30:00+05:30"
     }
   ];
 
@@ -100,23 +71,14 @@
       body: "Always factor in statutory audit + ROC filing fees (~₹15k–₹30k/yr baseline) before incorporating a Pvt Ltd just for optics.",
       upvotes: 5,
       created_at: "2026-12-27T14:05:00+05:30"
-    },
-    {
-      id: "c-102",
-      guide_id: "g-1",
-      parent_id: "c-101",
-      author_id: null,
-      guest_name: "founder_gj",
-      body: "Agreed. We should add a section on exact triggers for switching from Proprietorship to Pvt Ltd when taking first angel cheque.",
-      upvotes: 2,
-      created_at: "2026-12-27T14:09:00+05:30"
     }
   ];
 
-  // ---- App State ----
+  // ---- State ----
   let currentUser = null;
   let currentProfile = null;
   let activeFilter = "ALL";
+  let inlineQuery = "";
   let guides = [];
   let profilesById = {};
   let collapsedIds = new Set();
@@ -126,7 +88,10 @@
   let searchIndex = -1;
 
   // ---- DOM Refs ----
+  const appShell = document.getElementById("app-shell");
   const viewRoot = document.getElementById("view-root");
+  const breadcrumb = document.getElementById("breadcrumb");
+  const envTag = document.getElementById("sidebar-env-tag");
   const btnAuth = document.getElementById("btn-auth");
   const authModal = document.getElementById("auth-modal");
   const btnAuthClose = document.getElementById("btn-auth-close");
@@ -135,9 +100,13 @@
   const authGoogleBtn = document.getElementById("btn-auth-google");
   const authStatusMsg = document.getElementById("auth-status-msg");
 
-  const btnSearch = document.getElementById("btn-open-search");
+  const btnQuickSearch = document.getElementById("btn-quick-search");
+  const btnSidebarOpen = document.getElementById("btn-sidebar-open");
+  const btnSidebarClose = document.getElementById("btn-sidebar-close");
+  const btnSidebarCollapse = document.getElementById("btn-sidebar-collapse");
   const btnGrid = document.getElementById("btn-toggle-grid");
   const btnTheme = document.getElementById("btn-toggle-theme");
+
   const searchBar = document.getElementById("universal-search-bar");
   const searchInput = document.getElementById("universal-search-input");
   const searchCounter = document.getElementById("search-match-counter");
@@ -145,28 +114,21 @@
   const searchNext = document.getElementById("search-btn-next");
   const searchClose = document.getElementById("search-btn-close");
 
-  // ---- Local Helpers ----
+  if (envTag) envTag.textContent = HAS_SUPABASE ? "Supabase" : "Local";
+
+  // ---- Helpers ----
   const lsGet = (k, fallback) => {
-    try {
-      const v = localStorage.getItem(k);
-      return v ? JSON.parse(v) : structuredClone(fallback);
-    } catch { return structuredClone(fallback); }
+    try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : structuredClone(fallback); }
+    catch { return structuredClone(fallback); }
   };
-  const lsSet = (k, v) => {
-    try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
-  };
-  const uid = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  const slugify = (s) =>
-    s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64) +
-    "-" + Math.random().toString(36).slice(2, 6);
-  const esc = (s) =>
-    String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+  const uid = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64) + "-" + Math.random().toString(36).slice(2, 6);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   function renderMarkdown(md) {
     if (window.marked && typeof window.marked.parse === "function") {
-      try {
-        return window.marked.parse(String(md || ""), { breaks: true });
-      } catch {}
+      try { return window.marked.parse(String(md || ""), { breaks: true }); } catch {}
     }
     return `<pre>${esc(md || "")}</pre>`;
   }
@@ -177,10 +139,8 @@
   }
 
   function formatTime(iso) {
-    try {
-      const d = new Date(iso);
-      return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
-    } catch { return ""; }
+    try { return new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }); }
+    catch { return ""; }
   }
 
   function authorLabel(authorId, guestName) {
@@ -193,21 +153,45 @@
     return { text: guestName || "Guest", href: null };
   }
 
-  // ---- Theme & Grid ----
-  function applyTheme(theme) {
-    document.body.classList.toggle("theme-dark", theme === "dark");
-    document.body.classList.toggle("theme-light", theme !== "dark");
-    localStorage.setItem(LS.THEME, theme);
+  function setBreadcrumb(parts) {
+    breadcrumb.innerHTML = parts
+      .map((p, idx) => idx === parts.length - 1
+        ? `<span class="crumb-current">${esc(p.label)}</span>`
+        : `<a href="${p.href}" class="crumb-muted">${esc(p.label)}</a><span class="crumb-sep">›</span>`)
+      .join("");
   }
-  function applyGrid(enabled) {
-    document.body.classList.toggle("no-grid", !enabled);
-    localStorage.setItem(LS.GRID, enabled ? "on" : "off");
+
+  // ---- Sidebar, Theme & Grid ----
+  function applyTheme(t) {
+    document.body.classList.toggle("theme-dark", t === "dark");
+    document.body.classList.toggle("theme-light", t !== "dark");
+    localStorage.setItem(LS.THEME, t);
+  }
+  function applyGrid(on) {
+    document.body.classList.toggle("no-grid", !on);
+    localStorage.setItem(LS.GRID, on ? "on" : "off");
   }
   applyTheme(localStorage.getItem(LS.THEME) || "light");
-  applyGrid((localStorage.getItem(LS.GRID) || "on") === "on");
+  applyGrid((localStorage.getItem(LS.GRID) || "off") === "on");
 
   btnTheme.addEventListener("click", () => applyTheme(document.body.classList.contains("theme-dark") ? "light" : "dark"));
   btnGrid.addEventListener("click", () => applyGrid(document.body.classList.contains("no-grid")));
+
+  btnSidebarCollapse?.addEventListener("click", () => appShell.classList.toggle("sidebar-collapsed"));
+  btnSidebarOpen?.addEventListener("click", () => {
+    if (window.innerWidth <= 860) appShell.classList.add("mobile-sidebar-open");
+    else appShell.classList.remove("sidebar-collapsed");
+  });
+  btnSidebarClose?.addEventListener("click", () => appShell.classList.remove("mobile-sidebar-open"));
+
+  document.querySelectorAll(".side-filter").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeFilter = btn.dataset.filter;
+      appShell.classList.remove("mobile-sidebar-open");
+      if ((location.hash || "#/") !== "#/") location.hash = "#/";
+      else renderFeedView();
+    });
+  });
 
   // ---- Auth ----
   function updateAuthUI() {
@@ -228,7 +212,7 @@
     authModal.hidden = false;
     if (!HAS_SUPABASE) {
       authStatusMsg.hidden = false;
-      authStatusMsg.textContent = "Local mode active. Add SUPABASE_URL + ANON_KEY in config.js to enable real sign-in.";
+      authStatusMsg.textContent = "Local mode active. Configure config.js for live Supabase Auth.";
     }
   }
 
@@ -238,9 +222,8 @@
   authEmailForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!HAS_SUPABASE) return;
-    const email = authEmailInput.value.trim();
     const { error } = await sb.auth.signInWithOtp({
-      email,
+      email: authEmailInput.value.trim(),
       options: { emailRedirectTo: window.location.origin + window.location.pathname }
     });
     authStatusMsg.hidden = false;
@@ -248,19 +231,12 @@
   });
 
   authGoogleBtn.addEventListener("click", async () => {
-    if (!HAS_SUPABASE) {
-      authStatusMsg.hidden = false;
-      authStatusMsg.textContent = "Configure Supabase + Google OAuth first (see SETUP.md).";
-      return;
-    }
+    if (!HAS_SUPABASE) return;
     const { error } = await sb.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: window.location.origin + window.location.pathname }
     });
-    if (error) {
-      authStatusMsg.hidden = false;
-      authStatusMsg.textContent = error.message;
-    }
+    if (error) { authStatusMsg.hidden = false; authStatusMsg.textContent = error.message; }
   });
 
   async function initAuth() {
@@ -278,15 +254,13 @@
         const { data: prof } = await sb.from("profiles").select("*").eq("id", currentUser.id).single();
         currentProfile = prof || null;
         if (currentProfile) profilesById[currentProfile.id] = currentProfile;
-      } else {
-        currentProfile = null;
-      }
+      } else currentProfile = null;
       updateAuthUI();
     });
     updateAuthUI();
   }
 
-  // ---- Data Layer (Supabase or localStorage fallback) ----
+  // ---- Data Layer ----
   async function loadGuidesAndProfiles() {
     if (HAS_SUPABASE) {
       const [{ data: gData }, { data: pData }] = await Promise.all([
@@ -299,9 +273,8 @@
       return;
     }
     guides = lsGet(LS.GUIDES, SEED_GUIDES);
-    const localProfiles = lsGet(LS.PROFILES, SEED_PROFILES);
     profilesById = {};
-    localProfiles.forEach((p) => { profilesById[p.id] = p; });
+    lsGet(LS.PROFILES, SEED_PROFILES).forEach((p) => { profilesById[p.id] = p; });
   }
 
   async function loadCommentsForGuide(guideId) {
@@ -326,10 +299,7 @@
   }
 
   async function upvoteComment(id) {
-    if (HAS_SUPABASE) {
-      await sb.rpc("increment_comment_upvote", { target_id: id });
-      return;
-    }
+    if (HAS_SUPABASE) { await sb.rpc("increment_comment_upvote", { target_id: id }); return; }
     const all = lsGet(LS.COMMENTS, SEED_COMMENTS);
     const c = all.find((x) => x.id === id);
     if (c) { c.upvotes = (c.upvotes || 0) + 1; lsSet(LS.COMMENTS, all); }
@@ -345,8 +315,8 @@
     const all = lsGet(LS.GUIDES, SEED_GUIDES);
     const g = all.find((x) => x.id === id);
     if (g) { g.upvotes = (g.upvotes || 0) + 1; lsSet(LS.GUIDES, all); }
-    const gMem = guides.find((x) => x.id === id);
-    if (gMem) gMem.upvotes = (gMem.upvotes || 0) + 1;
+    const gm = guides.find((x) => x.id === id);
+    if (gm) gm.upvotes = (gm.upvotes || 0) + 1;
   }
 
   async function publishGuide(record) {
@@ -364,7 +334,6 @@
     return item;
   }
 
-  // ---- AI Verifier & Compressor (Cloudflare Worker or local preview fallback) ----
   async function runVerifyAndCompress(title, rawText) {
     if (HAS_WORKER) {
       const res = await fetch(`${CFG.WORKER_URL.replace(/\/$/, "")}/api/verify-and-compress`, {
@@ -376,14 +345,11 @@
       if (!res.ok) throw new Error(data?.error || "Worker error");
       return data;
     }
-
-    // Local preview formatter (when WORKER_URL is not configured yet)
     const lines = rawText.split(/\n+/).map((l) => l.trim()).filter(Boolean);
-    const bullets = lines.slice(0, 6).map((l) => `- ${l}`).join("\n");
     return {
       title,
       summary_tldr: lines[0]?.slice(0, 140) || title,
-      body_md: `## Summary\n\n${bullets}\n\n> *Local preview mode — deploy Cloudflare Worker & set WORKER_URL in config.js for live Gemini verification.*`,
+      body_md: `## Summary\n\n${lines.slice(0, 6).map((l) => `- ${l}`).join("\n")}\n\n> *Local preview mode — deploy verifier Worker & set WORKER_URL in config.js for live Gemini verification.*`,
       entity_tags: [],
       state_tags: ["Pan-India"],
       category_tags: ["ENTITY"],
@@ -397,93 +363,144 @@
   }
 
   // ---- Router ----
-  function updateActiveNav(name) {
-    document.querySelectorAll(".nav-link").forEach((el) => {
-      el.classList.toggle("is-active", el.dataset.nav === name);
+  function updateSidebarActive(sideName) {
+    document.querySelectorAll(".side-item[data-side]").forEach((el) => {
+      el.classList.toggle("is-active", el.dataset.side === sideName);
+    });
+    document.querySelectorAll(".side-filter").forEach((el) => {
+      el.classList.toggle("is-active", sideName === "feed" && el.dataset.filter === activeFilter);
     });
   }
 
   async function route() {
     clearHighlights();
+    appShell.classList.remove("mobile-sidebar-open");
     const hash = (location.hash || "#/").replace(/^#/, "");
     await loadGuidesAndProfiles();
 
     if (hash === "/publish") {
-      updateActiveNav("publish");
+      updateSidebarActive("publish");
+      setBreadcrumb([{ label: "BrihatBhaarat", href: "#/" }, { label: "Publish Guide" }]);
       renderPublishView();
       return;
     }
     if (hash.startsWith("/guide/")) {
-      updateActiveNav("feed");
       const slug = decodeURIComponent(hash.slice(7));
+      updateSidebarActive("feed");
       await renderGuideView(slug);
       return;
     }
     if (hash.startsWith("/u/")) {
-      updateActiveNav("");
       const username = decodeURIComponent(hash.slice(3));
+      updateSidebarActive("contributors");
+      setBreadcrumb([{ label: "BrihatBhaarat", href: "#/" }, { label: "Contributors", href: "#/" }, { label: `@${username}` }]);
       await renderProfileView(username);
       return;
     }
-    updateActiveNav("feed");
+    updateSidebarActive("feed");
+    setBreadcrumb([{ label: "BrihatBhaarat", href: "#/" }, { label: "Knowledge Feed" }]);
     renderFeedView();
   }
 
   // ---- VIEW 1: KNOWLEDGE FEED ----
   function renderFeedView() {
+    updateSidebarActive("feed");
     const filters = ["ALL", "ENTITY", "STATE", "COMPLIANCE", "TAX", "LAW"];
-    const filtered = activeFilter === "ALL"
-      ? guides
-      : guides.filter((g) => (g.category_tags || []).map((t) => t.toUpperCase()).includes(activeFilter));
-
-    const modeText = HAS_SUPABASE ? "LIVE · SUPABASE" : "LOCAL MODE · SEE SETUP.md";
+    const q = inlineQuery.trim().toLowerCase();
+    const filtered = guides.filter((g) => {
+      const catOk = activeFilter === "ALL" || (g.category_tags || []).map((t) => t.toUpperCase()).includes(activeFilter);
+      if (!catOk) return false;
+      if (!q) return true;
+      return (g.title || "").toLowerCase().includes(q) || (g.structured_meta?.summary_tldr || "").toLowerCase().includes(q) || (g.category_tags || []).join(" ").toLowerCase().includes(q);
+    });
 
     viewRoot.innerHTML = `
-      <section class="surface-panel">
-        <div class="panel-header">
-          <div class="panel-meta font-mono">
-            <span class="panel-kicker">KNOWLEDGE FEED</span>
-            <span class="panel-stats">${filtered.length} guide${filtered.length === 1 ? "" : "s"}</span>
+      <div class="view-toolbar">
+        <div class="segmented-tabs">
+          ${filters.map((f) => `<button type="button" class="seg-tab ${activeFilter === f ? "is-active" : ""}" data-filter="${f}">${f === "ALL" ? "Overview" : f.charAt(0) + f.slice(1).toLowerCase()}</button>`).join("")}
+        </div>
+        <div class="toolbar-actions">
+          <a href="#/publish" class="btn-secondary">+ Draft</a>
+          <a href="#/publish" class="btn-primary">Publish Guide ↗</a>
+        </div>
+      </div>
+
+      <div class="cf-card">
+        <div class="cf-card-head">
+          <span>Workspace Status</span>
+          <span class="tag-chip">${guides.length} guide${guides.length === 1 ? "" : "s"}</span>
+        </div>
+        <div style="padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span class="status-pill ${HAS_SUPABASE ? "is-verified" : "is-review"}">${HAS_SUPABASE ? "Supabase Connected" : "Local Mode"}</span>
+            <span style="font-size:13.5px;color:var(--text-primary);font-weight:500;">${HAS_SUPABASE ? "pfaqsbfbnirgzbsqltig.supabase.co" : "localStorage fallback"}</span>
+            <span class="status-pill ${HAS_WORKER ? "is-verified" : "is-review"}">${HAS_WORKER ? "AI Verifier Live" : "Verifier Pending"}</span>
           </div>
-          <a href="#/publish" class="btn-accent font-mono">+ Publish Guide</a>
+          <a href="#/publish" class="btn-secondary">Verify Draft →</a>
         </div>
-        <div class="filter-bar">
-          ${filters.map((f) => `<button type="button" class="filter-pill ${activeFilter === f ? "is-active" : ""}" data-filter="${f}">${f}</button>`).join("")}
-          <span class="mode-badge">${modeText}</span>
+      </div>
+
+      <h2 class="cf-section-title">Published Knowledge Guides</h2>
+
+      <div class="cf-search-row">
+        <div class="cf-input-wrap">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+          <input type="text" id="inline-feed-search" class="cf-input" placeholder="Search guides, laws, tags..." value="${esc(inlineQuery)}">
         </div>
-        <div class="guide-list" id="guide-list">
-          ${filtered.length === 0 ? `<div class="tree-empty font-mono">No guides under ${esc(activeFilter)} yet.</div>` : filtered.map((g) => {
+        <a href="#/publish" class="btn-primary">+ Add Guide</a>
+      </div>
+
+      <div class="cf-card">
+        <div class="feed-table-head">
+          <span>Title &amp; Summary</span>
+          <span>Status</span>
+          <span class="col-hide-sm">Density</span>
+          <span class="col-hide-sm">Updated</span>
+        </div>
+        <div id="guide-list">
+          ${filtered.length === 0 ? `
+            <div class="guide-empty">
+              <div class="empty-icon-box">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path></svg>
+              </div>
+              <div style="font-weight:600;color:var(--text-primary);margin-bottom:4px;">No guides yet</div>
+              <div style="font-size:12.5px;">Publish the first verified Indian founder guide to populate this feed.</div>
+            </div>
+          ` : filtered.map((g) => {
             const auth = authorLabel(g.author_id, g.guest_name);
             const meta = g.structured_meta || {};
-            const tags = (g.category_tags || []).slice(0, 3).join(" · ");
             return `
-              <a class="guide-row searchable-block" href="#/guide/${encodeURIComponent(g.slug)}">
-                <div class="guide-row-top">
-                  <span class="verified-dot ${g.status === "verified" ? "" : "is-review"}" title="${g.status}"></span>
-                  <span>${g.status === "verified" ? "VERIFIED" : "NEEDS REVIEW"}</span>
-                  ${tags ? `<span>· ${esc(tags)}</span>` : ""}
-                  <span>· density ${g.ai_score || 0}/100</span>
+              <a class="guide-row" href="#/guide/${encodeURIComponent(g.slug)}">
+                <div class="guide-row-main">
+                  <div class="guide-row-title searchable">${esc(g.title)}</div>
+                  <div class="guide-row-sub">
+                    <span>${esc(auth.text)}</span>
+                    <span>· ${readingTime(g.body_md)}</span>
+                    <span>· ▲ ${g.upvotes || 0}</span>
+                    ${(g.category_tags || []).length ? `<span class="tag-chip">${esc(g.category_tags.join(" · "))}</span>` : ""}
+                  </div>
                 </div>
-                <h2 class="guide-row-title searchable">${esc(g.title)}</h2>
-                ${meta.summary_tldr ? `<p class="guide-row-summary searchable">${esc(meta.summary_tldr)}</p>` : ""}
-                <div class="guide-row-meta">
-                  <span>${auth.text}</span>
-                  <span>· ${readingTime(g.body_md)}</span>
-                  <span>· ▲ ${g.upvotes || 0}</span>
-                  <span>· ${formatTime(g.created_at)}</span>
-                </div>
+                <div><span class="status-pill ${g.status === "verified" ? "is-verified" : "is-review"}">${g.status === "verified" ? "Verified" : "Review"}</span></div>
+                <div class="guide-row-col col-hide-sm font-mono">${g.ai_score || 0}/100</div>
+                <div class="guide-row-col col-hide-sm">${formatTime(g.created_at)}</div>
               </a>
             `;
           }).join("")}
         </div>
-      </section>
+      </div>
     `;
 
-    viewRoot.querySelectorAll(".filter-pill").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        activeFilter = btn.dataset.filter;
-        renderFeedView();
-      });
+    viewRoot.querySelectorAll(".seg-tab").forEach((btn) => {
+      btn.addEventListener("click", () => { activeFilter = btn.dataset.filter; renderFeedView(); });
+    });
+
+    const inlineSearch = document.getElementById("inline-feed-search");
+    inlineSearch?.addEventListener("input", (e) => {
+      inlineQuery = e.target.value;
+      const pos = e.target.selectionStart;
+      renderFeedView();
+      const ref = document.getElementById("inline-feed-search");
+      if (ref) { ref.focus(); ref.setSelectionRange(pos, pos); }
     });
   }
 
@@ -491,47 +508,45 @@
   async function renderGuideView(slug) {
     const guide = guides.find((g) => g.slug === slug);
     if (!guide) {
-      viewRoot.innerHTML = `<section class="surface-panel"><div class="tree-empty font-mono">Guide not found. <a href="#/" style="color:var(--accent)">← Back to feed</a></div></section>`;
+      setBreadcrumb([{ label: "BrihatBhaarat", href: "#/" }, { label: "Not Found" }]);
+      viewRoot.innerHTML = `<div class="cf-card"><div class="guide-empty">Guide not found. <a href="#/" style="color:var(--accent-hover);font-weight:600;">← Back to feed</a></div></div>`;
       return;
     }
 
+    setBreadcrumb([{ label: "BrihatBhaarat", href: "#/" }, { label: "Guides", href: "#/" }, { label: guide.title.slice(0, 36) }]);
     const meta = guide.structured_meta || {};
     const auth = authorLabel(guide.author_id, guide.guest_name);
     const comments = await loadCommentsForGuide(guide.id);
-
-    const jsonEnvelope = {
-      title: guide.title,
-      slug: guide.slug,
-      status: guide.status,
-      ai_score: guide.ai_score,
-      category_tags: guide.category_tags,
-      ...meta
-    };
+    const jsonEnvelope = { title: guide.title, slug: guide.slug, status: guide.status, ai_score: guide.ai_score, category_tags: guide.category_tags, ...meta };
 
     viewRoot.innerHTML = `
-      <section class="surface-panel">
-        <div class="panel-header">
-          <div class="panel-meta font-mono">
-            <a href="#/" class="meta-btn">← Feed</a>
-            <span class="verified-dot ${guide.status === "verified" ? "" : "is-review"}"></span>
-            <span class="panel-stats">${guide.status === "verified" ? "AI VERIFIED" : "NEEDS REVIEW"} · ${guide.ai_score || 0}/100</span>
+      <div class="view-toolbar">
+        <div class="segmented-tabs">
+          <button type="button" class="seg-tab is-active" id="tab-guide-md">Guide</button>
+          <button type="button" class="seg-tab" id="tab-guide-json">Structured JSON</button>
+        </div>
+        <div class="toolbar-actions">
+          <button type="button" class="btn-secondary" id="btn-upvote-guide">▲ ${guide.upvotes || 0}</button>
+          <a href="#/" class="btn-secondary">← Back</a>
+        </div>
+      </div>
+
+      <div class="cf-card">
+        <div class="cf-card-head">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="status-pill ${guide.status === "verified" ? "is-verified" : "is-review"}">${guide.status === "verified" ? "Verified" : "Needs Review"}</span>
+            <span class="tag-chip">density ${guide.ai_score || 0}/100</span>
           </div>
-          <div class="panel-meta">
-            <button type="button" class="btn-outline font-mono" id="btn-toggle-json">View JSON</button>
-            <button type="button" class="meta-btn" id="btn-upvote-guide">▲ ${guide.upvotes || 0}</button>
-          </div>
+          <span class="tag-chip">${esc((guide.category_tags || []).join(" · "))}</span>
         </div>
 
         <article class="guide-article">
-          <div class="guide-article-head">
-            <div class="guide-row-top">
-              ${(guide.category_tags || []).map((t) => `<span class="comment-tag font-mono">${esc(t)}</span>`).join(" · ")}
-            </div>
-            <h1 class="guide-article-title searchable">${esc(guide.title)}</h1>
-            <div class="guide-article-sub">
-              <span>${auth.href ? `<a class="author-link" href="${auth.href}">${esc(auth.text)}</a>` : esc(auth.text)} · ${readingTime(guide.body_md)} · ${formatTime(guide.created_at)}</span>
-              ${(meta.law_references || []).length ? `<span>${esc(meta.law_references.join(" · "))}</span>` : ""}
-            </div>
+          <h1 class="guide-article-title searchable">${esc(guide.title)}</h1>
+          <div class="guide-article-meta">
+            <span>${auth.href ? `<a href="${auth.href}" style="font-weight:600;color:var(--text-primary);">${esc(auth.text)}</a>` : esc(auth.text)}</span>
+            <span>· ${readingTime(guide.body_md)}</span>
+            <span>· ${formatTime(guide.created_at)}</span>
+            ${(meta.law_references || []).length ? `<span>· ${esc(meta.law_references.join(", "))}</span>` : ""}
           </div>
 
           ${meta.summary_tldr ? `<div class="guide-tldr searchable"><strong>TL;DR:</strong> ${esc(meta.summary_tldr)}</div>` : ""}
@@ -542,106 +557,73 @@
           ${(meta.checklist_steps || []).length ? `
             <div class="checklist-box">
               <h3>Action Checklist</h3>
-              <ul>${meta.checklist_steps.map((s) => `<li><span style="color:var(--accent)">□</span><span>${esc(s)}</span></li>`).join("")}</ul>
+              <ul>${meta.checklist_steps.map((s) => `<li><span style="color:var(--accent-hover);font-weight:700;">□</span><span>${esc(s)}</span></li>`).join("")}</ul>
             </div>
           ` : ""}
 
           ${(meta.credibility_flags || []).length ? `
             <div class="flags-box">
-              <strong class="font-mono">AI Credibility Flags:</strong>
+              <strong>AI Credibility Flags:</strong>
               ${meta.credibility_flags.map((f) => `<div>• ${esc(f)}</div>`).join("")}
             </div>
           ` : ""}
         </article>
+      </div>
 
-        <!-- Reddit-like Directory Tree Comment Forum -->
-        <div class="forum-head-bar">
-          <div class="panel-meta font-mono">
-            <span class="panel-kicker">DISCUSSION TREE</span>
-            <span class="panel-stats" id="guide-comment-count">${comments.length} comment${comments.length === 1 ? "" : "s"}</span>
-          </div>
-          <button type="button" class="btn-outline font-mono" id="btn-new-comment">+ Comment</button>
+      <h2 class="cf-section-title">Discussion Tree</h2>
+
+      <div class="cf-card">
+        <div class="cf-card-head">
+          <span>${comments.length} comment${comments.length === 1 ? "" : "s"}</span>
+          <button type="button" class="btn-secondary" id="btn-new-comment" style="height:28px;font-size:12px;">+ Add Comment</button>
         </div>
 
         <form class="composer-card" id="root-comment-form" hidden>
-          ${!currentUser ? `<input type="text" id="c-guest-name" class="composer-input font-mono" placeholder="guest handle (optional)" maxlength="32">` : ""}
-          <textarea id="c-body" class="composer-textarea" rows="2" placeholder="Add a note, statutory citation, or question..." required maxlength="2000"></textarea>
-          <div class="composer-actions">
-            <button type="button" class="btn-outline font-mono" id="btn-cancel-comment">Cancel</button>
-            <button type="submit" class="btn-accent font-mono">Post Comment</button>
+          ${!currentUser ? `<input type="text" id="c-guest-name" class="cf-input" placeholder="Guest handle (optional)" maxlength="32">` : ""}
+          <textarea id="c-body" class="cf-textarea" rows="2" placeholder="Add a note, statutory citation, or question..." required maxlength="2000"></textarea>
+          <div class="form-actions">
+            <button type="button" class="btn-secondary" id="btn-cancel-comment">Cancel</button>
+            <button type="submit" class="btn-primary">Post Comment</button>
           </div>
         </form>
 
         <div class="tree-forum" id="tree-forum"></div>
-      </section>
+      </div>
     `;
 
-    // Toggle MD / JSON
-    const btnToggleJson = document.getElementById("btn-toggle-json");
+    const tabMd = document.getElementById("tab-guide-md");
+    const tabJson = document.getElementById("tab-guide-json");
     const mdView = document.getElementById("guide-md-view");
     const jsonView = document.getElementById("guide-json-view");
-    btnToggleJson.addEventListener("click", () => {
-      const showingJson = !jsonView.hidden;
-      jsonView.hidden = showingJson;
-      mdView.hidden = !showingJson;
-      btnToggleJson.textContent = showingJson ? "View JSON" : "View Guide";
-    });
+    tabMd.addEventListener("click", () => { tabMd.classList.add("is-active"); tabJson.classList.remove("is-active"); mdView.hidden = false; jsonView.hidden = true; });
+    tabJson.addEventListener("click", () => { tabJson.classList.add("is-active"); tabMd.classList.remove("is-active"); jsonView.hidden = false; mdView.hidden = true; });
 
-    // Upvote guide
-    const btnUpGuide = document.getElementById("btn-upvote-guide");
-    btnUpGuide.addEventListener("click", async () => {
+    document.getElementById("btn-upvote-guide").addEventListener("click", async (e) => {
       await upvoteGuide(guide.id);
-      btnUpGuide.textContent = `▲ ${guide.upvotes || 0}`;
-      btnUpGuide.classList.add("is-upvoted");
+      e.currentTarget.textContent = `▲ ${guide.upvotes || 0}`;
     });
 
-    // Root comment composer
     const btnNewComment = document.getElementById("btn-new-comment");
-    const rootCommentForm = document.getElementById("root-comment-form");
-    btnNewComment.addEventListener("click", () => {
-      rootCommentForm.hidden = !rootCommentForm.hidden;
-      if (!rootCommentForm.hidden) document.getElementById("c-body").focus();
-    });
-    document.getElementById("btn-cancel-comment").addEventListener("click", () => {
-      rootCommentForm.hidden = true;
-      rootCommentForm.reset();
-    });
-    rootCommentForm.addEventListener("submit", async (e) => {
+    const rootForm = document.getElementById("root-comment-form");
+    btnNewComment.addEventListener("click", () => { rootForm.hidden = !rootForm.hidden; if (!rootForm.hidden) document.getElementById("c-body").focus(); });
+    document.getElementById("btn-cancel-comment").addEventListener("click", () => { rootForm.hidden = true; rootForm.reset(); });
+    rootForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const body = document.getElementById("c-body").value.trim();
       if (!body) return;
-      const guestEl = document.getElementById("c-guest-name");
-      await insertComment({
-        guide_id: guide.id,
-        parent_id: null,
-        author_id: currentUser ? currentUser.id : null,
-        guest_name: currentUser ? null : (guestEl?.value.trim() || "Guest"),
-        body
-      });
-      rootCommentForm.reset();
-      rootCommentForm.hidden = true;
+      const gEl = document.getElementById("c-guest-name");
+      await insertComment({ guide_id: guide.id, parent_id: null, author_id: currentUser ? currentUser.id : null, guest_name: currentUser ? null : (gEl?.value.trim() || "Guest"), body });
       await renderGuideView(slug);
     });
 
-    // Build tree from flat comments
+    // Directory tree comments
     const byParent = {};
-    comments.forEach((c) => {
-      const key = c.parent_id || "__root__";
-      if (!byParent[key]) byParent[key] = [];
-      byParent[key].push(c);
-    });
-
+    comments.forEach((c) => { const k = c.parent_id || "__root__"; (byParent[k] ||= []).push(c); });
     const treeEl = document.getElementById("tree-forum");
     const roots = byParent.__root__ || [];
-    if (roots.length === 0) {
-      treeEl.innerHTML = `<div class="tree-empty font-mono">No comments yet. Start the discussion tree.</div>`;
-      return;
-    }
+    if (!roots.length) { treeEl.innerHTML = `<div class="guide-empty">No comments yet. Start the discussion tree.</div>`; return; }
 
-    function countSub(id) {
-      const kids = byParent[id] || [];
-      return kids.reduce((acc, k) => acc + 1 + countSub(k.id), 0);
-    }
+    const countSub = (id) => (byParent[id] || []).reduce((a, k) => a + 1 + countSub(k.id), 0);
 
     function buildNode(c) {
       const collapsed = collapsedIds.has(c.id);
@@ -658,32 +640,27 @@
       toggle.type = "button";
       toggle.className = "comment-toggle";
       toggle.textContent = collapsed ? "+" : "−";
-      toggle.addEventListener("click", () => {
-        if (collapsedIds.has(c.id)) collapsedIds.delete(c.id);
-        else collapsedIds.add(c.id);
-        renderGuideView(slug);
-      });
+      toggle.addEventListener("click", () => { collapsed ? collapsedIds.delete(c.id) : collapsedIds.add(c.id); renderGuideView(slug); });
       header.appendChild(toggle);
 
       const authorEl = document.createElement(authInfo.href ? "a" : "span");
-      authorEl.className = "comment-author font-mono";
+      authorEl.className = "comment-author";
       authorEl.textContent = authInfo.text;
       if (authInfo.href) authorEl.href = authInfo.href;
       header.appendChild(authorEl);
 
       const timeEl = document.createElement("span");
-      timeEl.className = "comment-time font-mono";
+      timeEl.className = "comment-time";
       timeEl.textContent = formatTime(c.created_at);
       header.appendChild(timeEl);
 
       if (collapsed) {
         const sub = countSub(c.id);
         const pill = document.createElement("span");
-        pill.className = "collapsed-pill font-mono";
+        pill.className = "collapsed-pill";
         pill.textContent = `[collapsed${sub ? ` · ${sub}` : ""}]`;
         header.appendChild(pill);
       }
-
       node.appendChild(header);
 
       const bodyEl = document.createElement("p");
@@ -696,22 +673,16 @@
 
       const upBtn = document.createElement("button");
       upBtn.type = "button";
-      upBtn.className = "meta-btn";
+      upBtn.className = "btn-ghost";
       upBtn.textContent = `▲ ${c.upvotes || 0}`;
-      upBtn.addEventListener("click", async () => {
-        await upvoteComment(c.id);
-        await renderGuideView(slug);
-      });
+      upBtn.addEventListener("click", async () => { await upvoteComment(c.id); await renderGuideView(slug); });
       actions.appendChild(upBtn);
 
       const replyBtn = document.createElement("button");
       replyBtn.type = "button";
-      replyBtn.className = "meta-btn";
+      replyBtn.className = "btn-ghost";
       replyBtn.textContent = "Reply";
-      replyBtn.addEventListener("click", () => {
-        activeReplyParentId = activeReplyParentId === c.id ? null : c.id;
-        renderGuideView(slug);
-      });
+      replyBtn.addEventListener("click", () => { activeReplyParentId = activeReplyParentId === c.id ? null : c.id; renderGuideView(slug); });
       actions.appendChild(replyBtn);
 
       node.appendChild(actions);
@@ -721,54 +692,33 @@
         form.className = "reply-composer";
         if (!currentUser) {
           const gIn = document.createElement("input");
-          gIn.type = "text";
-          gIn.className = "composer-input font-mono";
-          gIn.placeholder = "guest handle (optional)";
-          gIn.maxLength = 32;
-          gIn.id = `rg-${c.id}`;
+          gIn.type = "text"; gIn.className = "cf-input"; gIn.placeholder = "Guest handle (optional)"; gIn.maxLength = 32;
           form.appendChild(gIn);
         }
         const tIn = document.createElement("textarea");
-        tIn.className = "composer-textarea";
-        tIn.rows = 2;
-        tIn.placeholder = "Write a nested reply...";
-        tIn.required = true;
+        tIn.className = "cf-textarea"; tIn.rows = 2; tIn.placeholder = "Write a nested reply..."; tIn.required = true;
         form.appendChild(tIn);
-
         const row = document.createElement("div");
-        row.className = "composer-actions";
+        row.className = "form-actions";
         const cancel = document.createElement("button");
-        cancel.type = "button";
-        cancel.className = "btn-outline font-mono";
-        cancel.textContent = "Cancel";
+        cancel.type = "button"; cancel.className = "btn-secondary"; cancel.textContent = "Cancel";
         cancel.addEventListener("click", () => { activeReplyParentId = null; renderGuideView(slug); });
         const post = document.createElement("button");
-        post.type = "submit";
-        post.className = "btn-accent font-mono";
-        post.textContent = "Post Reply";
-        row.appendChild(cancel);
-        row.appendChild(post);
+        post.type = "submit"; post.className = "btn-primary"; post.textContent = "Post Reply";
+        row.appendChild(cancel); row.appendChild(post);
         form.appendChild(row);
-
         form.addEventListener("submit", async (e) => {
           e.preventDefault();
-          const txt = tIn.value.trim();
-          if (!txt) return;
-          const guestInput = form.querySelector("input");
-          await insertComment({
-            guide_id: guide.id,
-            parent_id: c.id,
-            author_id: currentUser ? currentUser.id : null,
-            guest_name: currentUser ? null : (guestInput?.value.trim() || "Guest"),
-            body: txt
-          });
+          const txt = tIn.value.trim(); if (!txt) return;
+          const gInput = form.querySelector("input");
+          await insertComment({ guide_id: guide.id, parent_id: c.id, author_id: currentUser ? currentUser.id : null, guest_name: currentUser ? null : (gInput?.value.trim() || "Guest"), body: txt });
           activeReplyParentId = null;
           await renderGuideView(slug);
         });
         node.appendChild(form);
       }
 
-      if (kids.length > 0) {
+      if (kids.length) {
         const wrap = document.createElement("div");
         wrap.className = "comment-children";
         kids.forEach((k) => wrap.appendChild(buildNode(k)));
@@ -785,104 +735,89 @@
     });
   }
 
-  // ---- VIEW 3: PUBLISH (VERIFY & COMPRESS WITH AI) ----
+  // ---- VIEW 3: PUBLISH ----
   function renderPublishView() {
     previewDraft = null;
     viewRoot.innerHTML = `
-      <section class="surface-panel">
-        <div class="panel-header">
-          <div class="panel-meta font-mono">
-            <span class="panel-kicker">PUBLISH GUIDE</span>
-            <span class="panel-stats">${HAS_WORKER ? "GEMINI WORKER LIVE" : "LOCAL PREVIEW MODE"}</span>
-          </div>
-          <a href="#/" class="meta-btn">← Feed</a>
+      <div class="view-toolbar">
+        <div class="segmented-tabs">
+          <button type="button" class="seg-tab is-active">Verify &amp; Compress</button>
+        </div>
+        <div class="toolbar-actions">
+          <a href="#/" class="btn-secondary">← Back to Feed</a>
+        </div>
+      </div>
+
+      <div class="cf-card">
+        <div class="cf-card-head">
+          <span>New Knowledge Guide</span>
+          <span class="status-pill ${HAS_WORKER ? "is-verified" : "is-review"}">${HAS_WORKER ? "Gemini Worker Live" : "Local Preview"}</span>
         </div>
 
-        <div class="publish-wrap">
+        <div class="publish-body">
           <div id="pub-status" class="status-banner" hidden></div>
-          <form id="publish-form" style="display:flex;flex-direction:column;gap:10px;">
-            <input type="text" id="pub-title" class="composer-input composer-title" placeholder="Guide title (e.g. Pvt Ltd incorporation checklist in Gujarat)" required maxlength="160">
-            <div class="composer-row">
-              <input type="text" id="pub-guest" class="composer-input font-mono" placeholder="${currentUser ? `Publishing as @${esc(currentProfile?.username || "you")}` : "Guest name (e.g. Anonymous CS, Ahmedabad)"}" ${currentUser ? "disabled" : ""} maxlength="48">
-              <button type="button" class="btn-outline font-mono" id="btn-claim-credit">
-                ${currentUser ? "Signed in ✓ (Credit linked)" : "Sign in to claim contributor credit"}
-              </button>
+          <form id="publish-form" style="display:flex;flex-direction:column;gap:12px;">
+            <input type="text" id="pub-title" class="cf-input" style="font-weight:600;" placeholder="Guide title (e.g. Pvt Ltd incorporation checklist in Gujarat)" required maxlength="160">
+            <div class="form-grid-2">
+              <input type="text" id="pub-guest" class="cf-input" placeholder="${currentUser ? `Publishing as @${esc(currentProfile?.username || "you")}` : "Guest name (e.g. Anonymous CS, Ahmedabad)"}" ${currentUser ? "disabled" : ""} maxlength="48">
+              <button type="button" class="btn-secondary" id="btn-claim-credit">${currentUser ? "Signed in ✓ (Credit linked)" : "Sign in to claim contributor credit"}</button>
             </div>
-            <textarea id="pub-raw" class="composer-textarea" rows="8" placeholder="Paste messy notes, checklist, statutory guide, or article draft (min 30 chars)..." required maxlength="25000"></textarea>
-            <div class="composer-actions">
-              <button type="submit" class="btn-accent font-mono" id="btn-verify-ai">Verify &amp; Compress with AI</button>
+            <textarea id="pub-raw" class="cf-textarea" rows="9" placeholder="Paste raw notes, statutory guide, checklist, or article draft (min 30 chars)..." required maxlength="25000"></textarea>
+            <div class="form-actions">
+              <button type="submit" class="btn-primary" id="btn-verify-ai">Verify &amp; Compress with AI</button>
             </div>
           </form>
 
           <div id="preview-container" hidden>
             <div class="preview-split">
               <div class="preview-pane">
-                <div class="preview-pane-label">Compressed Markdown Preview</div>
+                <div class="preview-label">Compressed Markdown Preview</div>
                 <div id="prev-md" class="md-body"></div>
               </div>
               <div class="preview-pane">
-                <div class="preview-pane-label">Structured JSON &amp; AI Flags</div>
+                <div class="preview-label">Structured JSON &amp; AI Flags</div>
                 <pre id="prev-json" class="json-viewer"></pre>
               </div>
             </div>
-            <div class="composer-actions" style="margin-top:12px;">
-              <button type="button" class="btn-outline font-mono" id="btn-edit-draft">Edit Draft</button>
-              <button type="button" class="btn-accent font-mono" id="btn-confirm-publish">Confirm &amp; Publish</button>
+            <div class="form-actions" style="margin-top:12px;">
+              <button type="button" class="btn-secondary" id="btn-edit-draft">Edit Draft</button>
+              <button type="button" class="btn-primary" id="btn-confirm-publish">Confirm &amp; Publish</button>
             </div>
           </div>
         </div>
-      </section>
+      </div>
     `;
 
     const status = document.getElementById("pub-status");
     const btnClaim = document.getElementById("btn-claim-credit");
-    if (!currentUser) {
-      btnClaim.addEventListener("click", () => openAuthModal());
-    }
+    if (!currentUser) btnClaim.addEventListener("click", () => openAuthModal());
 
     document.getElementById("publish-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const title = document.getElementById("pub-title").value.trim();
       const raw = document.getElementById("pub-raw").value.trim();
-      if (raw.length < 30) {
-        status.hidden = false;
-        status.textContent = "Please write at least 30 characters before verifying.";
-        return;
-      }
-
+      if (raw.length < 30) { status.hidden = false; status.textContent = "Please write at least 30 characters."; return; }
       const btn = document.getElementById("btn-verify-ai");
-      btn.disabled = true;
-      btn.textContent = "Verifying & Compressing...";
-      status.hidden = true;
-
+      btn.disabled = true; btn.textContent = "Verifying..."; status.hidden = true;
       try {
         const result = await runVerifyAndCompress(title, raw);
-        previewDraft = {
-          result,
-          guest_name: currentUser ? null : (document.getElementById("pub-guest").value.trim() || "Guest")
-        };
+        previewDraft = { result, guest_name: currentUser ? null : (document.getElementById("pub-guest").value.trim() || "Guest") };
         document.getElementById("prev-md").innerHTML = renderMarkdown(result.body_md);
         document.getElementById("prev-json").textContent = JSON.stringify(result, null, 2);
         document.getElementById("preview-container").hidden = false;
       } catch (err) {
-        status.hidden = false;
-        status.textContent = err.message || "Verification failed.";
+        status.hidden = false; status.textContent = err.message || "Verification failed.";
       } finally {
-        btn.disabled = false;
-        btn.textContent = "Verify & Compress with AI";
+        btn.disabled = false; btn.textContent = "Verify & Compress with AI";
       }
     });
 
-    document.getElementById("btn-edit-draft").addEventListener("click", () => {
-      document.getElementById("preview-container").hidden = true;
-    });
-
+    document.getElementById("btn-edit-draft").addEventListener("click", () => { document.getElementById("preview-container").hidden = true; });
     document.getElementById("btn-confirm-publish").addEventListener("click", async () => {
       if (!previewDraft) return;
       const r = previewDraft.result;
       const btn = document.getElementById("btn-confirm-publish");
-      btn.disabled = true;
-      btn.textContent = "Publishing...";
+      btn.disabled = true; btn.textContent = "Publishing...";
       try {
         const created = await publishGuide({
           slug: slugify(r.title || "guide"),
@@ -905,24 +840,21 @@
         });
         location.hash = `#/guide/${encodeURIComponent(created.slug)}`;
       } catch (err) {
-        status.hidden = false;
-        status.textContent = err.message || "Publish failed.";
-        btn.disabled = false;
-        btn.textContent = "Confirm & Publish";
+        status.hidden = false; status.textContent = err.message || "Publish failed.";
+        btn.disabled = false; btn.textContent = "Confirm & Publish";
       }
     });
   }
 
-  // ---- VIEW 4: PUBLIC CONTRIBUTOR PROFILE & DASHBOARD ----
+  // ---- VIEW 4: PROFILE ----
   async function renderProfileView(username) {
     let profile = Object.values(profilesById).find((p) => p.username === username) || null;
     if (!profile && HAS_SUPABASE) {
       const { data } = await sb.from("profiles").select("*").eq("username", username).single();
       profile = data || null;
     }
-
     if (!profile) {
-      viewRoot.innerHTML = `<section class="surface-panel"><div class="tree-empty font-mono">Contributor @${esc(username)} not found. <a href="#/" style="color:var(--accent)">← Feed</a></div></section>`;
+      viewRoot.innerHTML = `<div class="cf-card"><div class="guide-empty">Contributor @${esc(username)} not found. <a href="#/" style="color:var(--accent-hover);font-weight:600;">← Back to feed</a></div></div>`;
       return;
     }
 
@@ -930,34 +862,28 @@
     const verifiedCount = userGuides.filter((g) => g.status === "verified").length;
     let totalUpvotes = userGuides.reduce((a, g) => a + (g.upvotes || 0), 0);
     let tier = verifiedCount >= 5 ? "Domain Mentor" : verifiedCount >= 1 ? "Verified Contributor" : "Contributor";
-
     if (HAS_SUPABASE) {
       const { data: stats } = await sb.from("contributor_stats").select("*").eq("profile_id", profile.id).single();
-      if (stats) {
-        totalUpvotes = stats.total_upvotes ?? totalUpvotes;
-        tier = stats.tier || tier;
-      }
+      if (stats) { totalUpvotes = stats.total_upvotes ?? totalUpvotes; tier = stats.tier || tier; }
     }
-
     const isOwner = Boolean(currentUser && currentUser.id === profile.id);
 
     viewRoot.innerHTML = `
-      <section class="surface-panel">
-        <div class="panel-header">
-          <div class="panel-meta font-mono">
-            <a href="#/" class="meta-btn">← Feed</a>
-            <span class="panel-kicker">CONTRIBUTOR</span>
-          </div>
-          ${isOwner ? `<button type="button" class="btn-outline font-mono" id="btn-sign-out">Sign out</button>` : ""}
+      <div class="cf-card">
+        <div class="cf-card-head">
+          <span>Contributor Profile</span>
+          <span class="status-pill is-verified">${esc(tier)}</span>
         </div>
-
-        <div class="profile-card">
+        <div class="profile-body">
           <div class="profile-top">
             <div>
               <h1 class="profile-name">${esc(profile.full_name || profile.username)}</h1>
-              <div class="profile-handle">@${esc(profile.username)} · ${esc(tier)}${profile.profession ? ` · ${esc(profile.profession)}${profile.experience_years ? `, ${profile.experience_years} yrs` : ""}` : ""}</div>
+              <div class="profile-handle">@${esc(profile.username)}${profile.profession ? ` · ${esc(profile.profession)}${profile.experience_years ? `, ${profile.experience_years} yrs` : ""}` : ""}</div>
             </div>
-            ${isOwner ? `<button type="button" class="btn-outline font-mono" id="btn-edit-profile">Edit Profile</button>` : ""}
+            <div class="toolbar-actions">
+              ${isOwner ? `<button type="button" class="btn-secondary" id="btn-edit-profile">Edit Profile</button>` : ""}
+              ${isOwner ? `<button type="button" class="btn-secondary" id="btn-sign-out">Sign out</button>` : ""}
+            </div>
           </div>
           ${profile.bio ? `<p class="profile-bio">${esc(profile.bio)}</p>` : ""}
           <div class="profile-stats">
@@ -967,41 +893,37 @@
           </div>
 
           ${isOwner ? `
-            <form id="profile-edit-form" class="composer-card" style="margin-top:14px;" hidden>
-              <div class="composer-row">
-                <input type="text" id="pe-name" class="composer-input" value="${esc(profile.full_name || "")}" placeholder="Full name">
-                <input type="text" id="pe-prof" class="composer-input font-mono" value="${esc(profile.profession || "")}" placeholder="Profession (CA, Founder, Lawyer)">
+            <form id="profile-edit-form" style="margin-top:16px;display:flex;flex-direction:column;gap:10px;" hidden>
+              <div class="form-grid-2">
+                <input type="text" id="pe-name" class="cf-input" value="${esc(profile.full_name || "")}" placeholder="Full name">
+                <input type="text" id="pe-prof" class="cf-input" value="${esc(profile.profession || "")}" placeholder="Profession (CA, Founder, Lawyer)">
               </div>
-              <input type="number" id="pe-yrs" class="composer-input font-mono" value="${esc(profile.experience_years ?? "")}" placeholder="Years of experience" min="0" max="80">
-              <textarea id="pe-bio" class="composer-textarea" rows="3" placeholder="Short bio & domain expertise">${esc(profile.bio || "")}</textarea>
-              <div class="composer-actions">
-                <button type="button" class="btn-outline font-mono" id="btn-pe-cancel">Cancel</button>
-                <button type="submit" class="btn-accent font-mono">Save Profile</button>
+              <input type="number" id="pe-yrs" class="cf-input" value="${esc(profile.experience_years ?? "")}" placeholder="Years of experience" min="0" max="80">
+              <textarea id="pe-bio" class="cf-textarea" rows="3" placeholder="Bio & domain expertise">${esc(profile.bio || "")}</textarea>
+              <div class="form-actions">
+                <button type="button" class="btn-secondary" id="btn-pe-cancel">Cancel</button>
+                <button type="submit" class="btn-primary">Save Profile</button>
               </div>
             </form>
           ` : ""}
         </div>
+      </div>
 
-        <div class="guide-list">
-          ${userGuides.length === 0 ? `<div class="tree-empty font-mono">No published guides yet.</div>` : userGuides.map((g) => `
-            <a class="guide-row" href="#/guide/${encodeURIComponent(g.slug)}">
-              <div class="guide-row-top">
-                <span class="verified-dot ${g.status === "verified" ? "" : "is-review"}"></span>
-                <span>${g.status === "verified" ? "VERIFIED" : "NEEDS REVIEW"}</span>
-                <span>· density ${g.ai_score || 0}/100</span>
-              </div>
-              <h2 class="guide-row-title">${esc(g.title)}</h2>
-            </a>
-          `).join("")}
-        </div>
-      </section>
+      <h2 class="cf-section-title">Published Contributions</h2>
+      <div class="cf-card">
+        ${userGuides.length === 0 ? `<div class="guide-empty">No published guides yet.</div>` : userGuides.map((g) => `
+          <a class="guide-row" href="#/guide/${encodeURIComponent(g.slug)}">
+            <div class="guide-row-main"><div class="guide-row-title">${esc(g.title)}</div></div>
+            <div><span class="status-pill ${g.status === "verified" ? "is-verified" : "is-review"}">${g.status === "verified" ? "Verified" : "Review"}</span></div>
+            <div class="guide-row-col col-hide-sm font-mono">${g.ai_score || 0}/100</div>
+            <div class="guide-row-col col-hide-sm">${formatTime(g.created_at)}</div>
+          </a>
+        `).join("")}
+      </div>
     `;
 
     if (isOwner) {
-      document.getElementById("btn-sign-out").addEventListener("click", async () => {
-        if (HAS_SUPABASE) await sb.auth.signOut();
-        location.hash = "#/";
-      });
+      document.getElementById("btn-sign-out").addEventListener("click", async () => { if (HAS_SUPABASE) await sb.auth.signOut(); location.hash = "#/"; });
       const editForm = document.getElementById("profile-edit-form");
       document.getElementById("btn-edit-profile").addEventListener("click", () => { editForm.hidden = !editForm.hidden; });
       document.getElementById("btn-pe-cancel").addEventListener("click", () => { editForm.hidden = true; });
@@ -1023,7 +945,7 @@
     }
   }
 
-  // ---- Universal Search ----
+  // ---- Universal Search (Ctrl+K / Ctrl+/) ----
   function clearHighlights() {
     document.querySelectorAll("mark.search-hl").forEach((m) => m.replaceWith(document.createTextNode(m.textContent)));
     viewRoot.normalize();
@@ -1035,9 +957,8 @@
     clearHighlights();
     const q = query.trim();
     if (!q) { searchCounter.textContent = "0 matches"; return; }
-
     const lower = q.toLowerCase();
-    viewRoot.querySelectorAll(".searchable, .comment-author, .comment-tag").forEach((el) => {
+    viewRoot.querySelectorAll(".searchable, .comment-author").forEach((el) => {
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       const nodes = [];
       let n;
@@ -1062,7 +983,6 @@
         textNode.replaceWith(frag);
       }
     });
-
     if (!searchMatches.length) { searchCounter.textContent = "0 matches"; return; }
     searchIndex = 0;
     activateMatch(0);
@@ -1070,24 +990,24 @@
 
   function activateMatch(i) {
     searchMatches.forEach((m) => m.classList.remove("is-active"));
-    const target = searchMatches[i];
-    if (!target) return;
-    target.classList.add("is-active");
-    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    const t = searchMatches[i];
+    if (!t) return;
+    t.classList.add("is-active");
+    t.scrollIntoView({ behavior: "smooth", block: "center" });
     searchCounter.textContent = `${i + 1} / ${searchMatches.length}`;
   }
 
   const openSearch = () => { searchBar.hidden = false; searchInput.focus(); searchInput.select(); };
   const closeSearch = () => { searchBar.hidden = true; clearHighlights(); searchCounter.textContent = "0 matches"; };
 
-  btnSearch.addEventListener("click", () => (searchBar.hidden ? openSearch() : closeSearch()));
+  btnQuickSearch?.addEventListener("click", openSearch);
   searchClose.addEventListener("click", closeSearch);
   searchInput.addEventListener("input", () => runSearch(searchInput.value));
   searchNext.addEventListener("click", () => { if (searchMatches.length) { searchIndex = (searchIndex + 1) % searchMatches.length; activateMatch(searchIndex); } });
   searchPrev.addEventListener("click", () => { if (searchMatches.length) { searchIndex = (searchIndex - 1 + searchMatches.length) % searchMatches.length; activateMatch(searchIndex); } });
 
   document.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === "/") { e.preventDefault(); openSearch(); }
+    if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K" || e.key === "/")) { e.preventDefault(); openSearch(); }
     else if (e.key === "Escape" && !searchBar.hidden) closeSearch();
     else if (e.key === "Enter" && document.activeElement === searchInput && searchMatches.length) {
       e.preventDefault();
