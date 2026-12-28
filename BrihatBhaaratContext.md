@@ -5,7 +5,10 @@
 ## Current State (2026-12-27)
 - **UI Theme:** Cloudflare Dashboard layout (collapsible left sidebar + `Ctrl K` quick search, breadcrumb top bar, segmented tab track, hairline `#E5E7EB` cards, soft green `Verified` pills, dark mode + optional grid toggle) with **`#FBA914`** orange accent.
 - **Auth (updated):** Magic link removed. Now **Email + Password (`Sign in` / `Sign up`)** + **Google OAuth** only.
-  - **Fix for "opens old website" after Google sign-in:** In **Supabase Dashboard → Authentication → URL Configuration**, change **Site URL** from the old site URL to `https://brihatbhaarat.dhaumyakumar27-235.workers.dev` and add `https://brihatbhaarat.dhaumyakumar27-235.workers.dev/**` (and `http://localhost:8000/**` for local dev) under **Redirect URLs**.
+  - **Root cause of "opens old website" (CONFIRMED via `curl`):** `https://brihatbhaarat.dhaumyakumar27-235.workers.dev/` is **still serving the OLD build** (`signInWithOtp`, old `CONTRIBUTOR SIGN IN` modal — Cloudflare didn't auto-redeploy latest `main` commits).
+  - **Fix (pick one):**
+    1. **Cloudflare Dashboard → Workers & Pages → `brihatbhaarat` → Deployments → Retry/Create deployment** from latest `main` (`60e0a2d`).
+    2. Also in **Supabase Dashboard → Authentication → URL Configuration**, ensure **Site URL** = `https://brihatbhaarat.dhaumyakumar27-235.workers.dev` and **Redirect URLs** includes `https://brihatbhaarat.dhaumyakumar27-235.workers.dev/**`.
 - **4 Views (hash-routed):**
   - `#/` — Knowledge Feed (Workspace Status card, inline search, table rows)
   - `#/guide/<slug>` — Guide Reader / Structured JSON toggle + collapsible directory-tree comment forum
